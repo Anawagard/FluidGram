@@ -44,21 +44,17 @@ public final class FluidRefresh {
     private static View adaptiveDecor;
     private static ViewTreeObserver.OnScrollChangedListener scrollListener;
     private static Runnable idleReset;
-    private static Runnable idleConfirm;
-    private static Runnable idleBridgeRelease;
-    // A completed idle report is immutable until the next full 3s/6s
-    // observation. Opening/copying the report cannot overwrite it.
+    private static final long IDLE_DELAY_MS = 1200L;
+    private static long lastInteractionHintMs;
+    private static float adaptiveHz;
+    private static boolean adaptiveHintActive;
+    private static Activity idleProbeOwner;
     private static Runnable idleProbeThree;
     private static Runnable idleProbeSix;
-    private static int idleProbeGeneration;
     private static String pendingThree;
-    private static String completedIdleReport = "Нет завершённого измерения.\n"
-            + "В режиме 165 Гц коснитесь или прокрутите экран и не трогайте его 6 секунд.";
+    private static String completedIdleReport = "Нет завершённого измерения.";
     private static long completedAtMs;
 
-    private static long lastScrollHintMs;
-    private static long lastInteractionHintMs;
-    private static String vendorPackage;
     private FluidRefresh() {}
     public static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREF, Context.MODE_PRIVATE);
@@ -114,11 +110,10 @@ public final class FluidRefresh {
         return mode;
     }
     /** 0 system/ColorOS auto; 1 high FPS hint; 2 highest compatible mode;
-        3 high FPS hint with low battery fallback; 4 scroll-only adaptive hint. */
+        3 high FPS hint with low battery fallback; 4 touch/scroll adaptive hint. */
     public static void apply(Activity a) {
         if (a == null) return;
         Window window = a.getWindow();
-        SharedPreferences p = prefs(a);
         int setting = selectedMode(a);
         float highest = Math.min(120f, maxSupportedHz(a));
         // All high-refresh modes yield to the battery guard, not only mode 3.
@@ -161,13 +156,6 @@ public final class FluidRefresh {
                 && !isThermallyConstrained(a);
     }
     private static void stopAdaptive() {
-        if (idleBridgeRelease != null) adaptiveHandler.removeCallbacks(idleBridgeRelease);
-        cancelIdleProbes();
-        if (idleConfirm != null) adaptiveHandler.removeCallbacks(idleConfirm);
-        if (vendorPackage != null) {
-            FluidOplusRate.release(vendorPackage);
-            vendorPackage = null;
-        }
         if (idleReset != null) adaptiveHandler.removeCallbacks(idleReset);
         if (adaptiveDecor != null && scrollListener != null
                 && adaptiveDecor.getViewTreeObserver().isAlive()) {
@@ -177,10 +165,7 @@ public final class FluidRefresh {
         adaptiveDecor = null;
         scrollListener = null;
         idleReset = null;
-        idleConfirm = null;
-        idleBridgeRelease = null;
-        lastScrollHintMs = 0L;
-        lastInteractionHintMs = 0L;
+        adaptiveHintActive = false;
     }
     /** Release hints as soon as an Activity loses focus; ColorOS owns background refresh. */
     private static void releaseRefreshHint(Activity a) {
@@ -192,70 +177,27 @@ public final class FluidRefresh {
             a.getWindow().setAttributes(lp);
         }
     }
-    /** Mode 5: request the highest same-resolution display mode on real interaction.
-     * ColorOS still controls actual render FPS and LTPO idle; no privileged settings.
-     */
+    /** Mode 4 only: hint during interaction; leave ColorOS in charge at rest. */
     public static void onInteraction(Activity a) {
-        if (a == null || adaptiveOwner != a || (selectedMode(a) != 5
-                && selectedMode(a) != 6)) return;
-        if (!allowHighRefresh(a)) {
-            if (idleReset != null) {
-                adaptiveHandler.removeCallbacks(idleReset);
-                idleReset.run();
-            }
-            return;
-        }
-        long now = SystemClock.elapsedRealtime();
-        if (now - lastInteractionHintMs < 100L) return;
-        lastInteractionHintMs = now;
-        requestInteractiveMode(a);
+        if (a == null) return;
+        if (idleProbeOwner == a) cancelIdleProbes();
+        if (adaptiveOwner != a || !adaptiveDecor.isAttachedToWindow()
+                || !a.hasWindowFocus()) return;
+        lastInteractionHintMs = SystemClock.uptimeMillis();
+        if (adaptiveHintActive || adaptiveHz <= 0f || !allowHighRefresh(a)) return;
+        WindowManager.LayoutParams lp = a.getWindow().getAttributes();
+        lp.preferredDisplayModeId = 0;
+        lp.preferredRefreshRate = adaptiveHz;
+        a.getWindow().setAttributes(lp);
+        adaptiveHintActive = true;
+        adaptiveHandler.postDelayed(idleReset, IDLE_DELAY_MS);
     }
-    private static void requestInteractiveMode(Activity a) {
-        if (adaptiveOwner != a || idleReset == null) return;
-        Display display = a.getWindowManager().getDefaultDisplay();
-        Display.Mode active = display.getMode();
-        Display.Mode best = null;
-        for (Display.Mode mode : display.getSupportedModes()) {
-            if (mode.getPhysicalWidth() != active.getPhysicalWidth()
-                    || mode.getPhysicalHeight() != active.getPhysicalHeight()) continue;
-            if (mode.getRefreshRate() <= 120.5f
-                    && (best == null || mode.getRefreshRate() > best.getRefreshRate())) best = mode;
-        }
-        if (selectedMode(a) == 5
-                || selectedMode(a) == 6) {
-            if (idleBridgeRelease != null) adaptiveHandler.removeCallbacks(idleBridgeRelease);
-            if (idleConfirm != null) adaptiveHandler.removeCallbacks(idleConfirm);
-            // Never combine a vendor 165 vote with a WindowManager mode pin:
-            // releasing just one of the two can leave ColorOS fixed at 120Hz.
-            vendorPackage = a.getPackageName();
-            releaseRefreshHint(a);
-            FluidOplusRate.request(vendorPackage);
-            adaptiveHandler.removeCallbacks(idleReset);
-            adaptiveHandler.postDelayed(idleReset, 1200);
-            scheduleIdleProbes(a);
-            return;
-        }
-        if (best != null) {
-            WindowManager.LayoutParams lp = a.getWindow().getAttributes();
-            if (lp.preferredDisplayModeId != best.getModeId()) {
-                lp.preferredRefreshRate = 0f;
-                lp.preferredDisplayModeId = best.getModeId();
-                a.getWindow().setAttributes(lp);
-            }
-        }
-        adaptiveHandler.removeCallbacks(idleReset);
-        adaptiveHandler.postDelayed(idleReset, 1200);
-    }
-    /** No polling or rendering; two one-shot measurements of Android's reported
-     * display mode after the last interaction. Touching Copy starts a fresh
-     * probe but does not replace the last completed report.
-     */
     private static void cancelIdleProbes() {
-        idleProbeGeneration++;
         if (idleProbeThree != null) adaptiveHandler.removeCallbacks(idleProbeThree);
         if (idleProbeSix != null) adaptiveHandler.removeCallbacks(idleProbeSix);
         idleProbeThree = null;
         idleProbeSix = null;
+        idleProbeOwner = null;
         pendingThree = null;
     }
     private static String captureIdleSample(Activity a, int seconds) {
@@ -264,30 +206,28 @@ public final class FluidRefresh {
         return "+" + seconds + "с: Android Hz=" + display.getRefreshRate()
                 + ", mode Hz=" + display.getMode().getRefreshRate()
                 + ", requested mode=" + lp.preferredDisplayModeId
-                + ", requested Hz=" + lp.preferredRefreshRate
-                + ", vendor=" + FluidOplusRate.diagnostic();
+                + ", requested Hz=" + lp.preferredRefreshRate;
     }
-    private static void scheduleIdleProbes(Activity a) {
-        if (selectedMode(a) != 5
-                && selectedMode(a) != 6) return;
+    /** Two one-shot readings, armed explicitly from Labs; never polls. */
+    public static void startIdleProbe(Activity a) {
         cancelIdleProbes();
-        final int generation = idleProbeGeneration;
+        idleProbeOwner = a;
         idleProbeThree = () -> {
-            if (adaptiveOwner != a || idleProbeGeneration != generation) return;
+            if (idleProbeOwner != a || !a.hasWindowFocus()) {
+                cancelIdleProbes();
+                return;
+            }
             pendingThree = captureIdleSample(a, 3);
         };
         idleProbeSix = () -> {
-            if (adaptiveOwner != a || idleProbeGeneration != generation
-                    || pendingThree == null) return;
-            completedIdleReport = "FluidGram LTPO · снимок после бездействия\n"
-                    + pendingThree + "\n"
-                    + captureIdleSample(a, 6) + "\n"
-                    + "Частоты сообщает Android. Фактическую LTPO-частоту "
-                    + "проверяйте системным счётчиком ColorOS.";
-            completedAtMs = SystemClock.elapsedRealtime();
-            idleProbeThree = null;
-            idleProbeSix = null;
-            pendingThree = null;
+            if (idleProbeOwner == a && a.hasWindowFocus() && pendingThree != null) {
+                completedIdleReport = "FluidGram LTPO · снимок после бездействия\n"
+                        + pendingThree + "\n" + captureIdleSample(a, 6) + "\n"
+                        + "Частоты сообщает Android. Фактическую LTPO-частоту "
+                        + "проверяйте системным счётчиком ColorOS.";
+                completedAtMs = SystemClock.elapsedRealtime();
+            }
+            cancelIdleProbes();
         };
         adaptiveHandler.postDelayed(idleProbeThree, 3000);
         adaptiveHandler.postDelayed(idleProbeSix, 6000);
@@ -301,67 +241,19 @@ public final class FluidRefresh {
         stopAdaptive();
         adaptiveOwner = a;
         adaptiveDecor = a.getWindow().getDecorView();
-        final View decor = adaptiveDecor;
-        final float max = Math.min(120f, maxSupportedHz(a));
-        idleConfirm = () -> {
-            if (adaptiveOwner != a || vendorPackage == null
-                    || (selectedMode(a) != 5
-                    && selectedMode(a) != 6)) return;
-            // Repeat the zero vote only if no new touch/scroll arrived.
-            FluidOplusRate.confirmRelease(vendorPackage);
-        };
-        idleBridgeRelease = () -> {
-            if (adaptiveOwner != a || vendorPackage == null) return;
-            FluidOplusRate.release(vendorPackage);
-            adaptiveHandler.removeCallbacks(idleConfirm);
-            adaptiveHandler.postDelayed(idleConfirm, 350);
-        };
+        adaptiveHz = Math.min(120f, maxSupportedHz(a));
         idleReset = () -> {
             if (adaptiveOwner != a) return;
-            if (vendorPackage != null) {
-                if (selectedMode(a) == 6
-                        && FluidOplusRate.bridge144(vendorPackage)) {
-                    // Test bridge only; its vote is held for 250ms then withdrawn.
-                    adaptiveHandler.removeCallbacks(idleBridgeRelease);
-                    adaptiveHandler.postDelayed(idleBridgeRelease, 250);
-                } else {
-                    idleBridgeRelease.run();
-                }
-            }
-            WindowManager.LayoutParams lp = a.getWindow().getAttributes();
-            if (lp.preferredRefreshRate != 0f || lp.preferredDisplayModeId != 0) {
-                lp.preferredRefreshRate = 0f;
-                lp.preferredDisplayModeId = 0;
-                a.getWindow().setAttributes(lp);
-            }
-        };
-        scrollListener = () -> {
-            if (adaptiveOwner != a || !decor.isAttachedToWindow()) return;
-            // Coalesce rapid scroll callbacks: at most ten hint/handler updates
-            // per second instead of one per frame at 120/165 Hz.
-            long now = SystemClock.elapsedRealtime();
-            if (now - lastScrollHintMs < 100L) return;
-            lastScrollHintMs = now;
-            if (!allowHighRefresh(a)) {
-                adaptiveHandler.removeCallbacks(idleReset);
-                idleReset.run();
+            long remaining = IDLE_DELAY_MS - (SystemClock.uptimeMillis() - lastInteractionHintMs);
+            if (remaining > 0 && a.hasWindowFocus()) {
+                adaptiveHandler.postDelayed(idleReset, remaining);
                 return;
             }
-            if (selectedMode(a) == 5
-                    || selectedMode(a) == 6) {
-                requestInteractiveMode(a);
-                return;
-            }
-            WindowManager.LayoutParams lp = a.getWindow().getAttributes();
-            if (lp.preferredRefreshRate != max) {
-                lp.preferredDisplayModeId = 0;
-                lp.preferredRefreshRate = max;
-                a.getWindow().setAttributes(lp);
-            }
-            adaptiveHandler.removeCallbacks(idleReset);
-            adaptiveHandler.postDelayed(idleReset, 1200);
+            adaptiveHintActive = false;
+            releaseRefreshHint(a);
         };
-        decor.getViewTreeObserver().addOnScrollChangedListener(scrollListener);
+        scrollListener = () -> onInteraction(a);
+        adaptiveDecor.getViewTreeObserver().addOnScrollChangedListener(scrollListener);
     }
     public static void resume(Activity a) {
         FluidEnergy.enter(a);
@@ -444,6 +336,7 @@ public final class FluidRefresh {
         lastBatteryGuardState = -1;
     }
     public static void refresh(Activity a) {
+        if (idleProbeOwner == a) cancelIdleProbes();
         stopAdaptive();
         apply(a);
         // No scroll observer at all when power saver, low charge or thermal guard
@@ -460,6 +353,7 @@ public final class FluidRefresh {
     public static void pause(Activity a) {
         FluidEnergy.exit(a);
         if (owner == a) stopHud();
+        if (idleProbeOwner == a) cancelIdleProbes();
         if (adaptiveOwner == a) stopAdaptive();
         if (powerOwner == a) stopPowerListener();
         releaseRefreshHint(a);
@@ -483,7 +377,6 @@ public final class FluidRefresh {
         b.append("Requested Hz: ").append(attrs.preferredRefreshRate).append("\n");
         b.append("Requested mode ID: ").append(attrs.preferredDisplayModeId).append("\n");
         b.append("Standard LTPO policy: ColorOS auto by default; optional hints capped at 120Hz; idle 1Hz not guaranteed\n");
-        b.append("Oplus vendor: ").append(FluidOplusRate.diagnostic()).append("\n");
         b.append("\n").append(idleReport()).append("\n");
         b.append("HUD: event-driven display mode listener, not measured app FPS\n");
         b.append(FluidEnergy.report(a)).append("\n");

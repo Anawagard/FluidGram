@@ -48,7 +48,7 @@ class GlassLabsRegression(unittest.TestCase):
     def test_overlay_includes_glass(self):
         source = (ROOT / "scripts" / "apply_fluidgram.py").read_text()
         self.assertIn('"FluidGlass.java"', source)
-        self.assertIn("APP_VERSION_CODE=7248", source)
+        self.assertIn("APP_VERSION_CODE=7372", source)
 
     def test_refresh_hud_is_event_driven_and_releases_listener(self):
         source = (ROOT / "android" / "FluidRefresh.java").read_text()
@@ -64,8 +64,9 @@ class GlassLabsRegression(unittest.TestCase):
         self.assertIn("now - lastPowerCheckMs >= 15000L", source)
         self.assertIn("batteryPercent(a) > 20", source)
         self.assertIn("!pm.isPowerSaveMode()", source)
-        self.assertIn("if (!allowHighRefresh(a))", source)
-        self.assertIn("idleReset.run()", source)
+        self.assertIn("adaptiveHz <= 0f || !allowHighRefresh(a)", source)
+        self.assertIn("lastBatteryGuardState = state;", source)
+        self.assertIn("refresh(a);", source)
         self.assertIn("lp.preferredRefreshRate != 0f", source)
     def test_hud_label_does_not_claim_fps(self):
         source = (ROOT / "android" / "FluidLabsActivity.java").read_text()
@@ -80,10 +81,11 @@ class GlassLabsRegression(unittest.TestCase):
         self.assertIn("clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)", source)
         self.assertIn("if (setting != 0 && !allowHighRefresh(a)) setting = 0;", source)
 
-    def test_scroll_events_are_throttled(self):
+    def test_scroll_events_share_one_pending_idle_reset(self):
         source = (ROOT / "android" / "FluidRefresh.java").read_text()
-        self.assertIn("now - lastScrollHintMs < 100L", source)
-        self.assertIn("lastScrollHintMs = 0L;", source)
+        self.assertIn("if (adaptiveHintActive ||", source)
+        self.assertIn("lastInteractionHintMs = SystemClock.uptimeMillis();", source)
+        self.assertIn("adaptiveHandler.postDelayed(idleReset, remaining);", source)
         self.assertIn("removeOnScrollChangedListener(scrollListener)", source)
 
     def test_power_saver_events_restore_automatic_mode(self):

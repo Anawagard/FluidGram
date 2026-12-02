@@ -1,6 +1,6 @@
 # FluidGram v1.6 — experimental WireGuard VPN / ColorOS glass / Energy Lab
 
-Unofficial Telegram Android build for OnePlus 15 / ColorOS 17. Overlay is applied to pinned upstream Telegram at `3de37c8cfb039452be7398909461da6288babf15`.
+Unofficial Telegram Android build for OnePlus 15 / ColorOS 17. Overlay is applied to pinned upstream Telegram at `378037ad3c81fe838d8e16fbf3af0b4b58e9f0df`.
 
 ## What is implemented
 
@@ -11,10 +11,10 @@ Unofficial Telegram Android build for OnePlus 15 / ColorOS 17. Overlay is applie
 
 - **Glass rendering optimization (v1.1):** glass-panel gradients, reflective paths, and ambient backdrop shaders are cached until bounds/size changes instead of allocated on every draw; redundant RenderEffect updates are suppressed. No per-frame loops. Battery savings still require device measurements.
 - **Glass Labs:** translucent glass surfaces, static specular highlights, decorative ambient blur on Android 12+, fallback without blur. Blur is suspended when the Labs activity is paused, the battery is at or below 20%, or Android power saver is enabled.
-- **Refresh hints:** ColorOS automatic, high-refresh request, highest advertised compatible mode, smart low-battery fallback, and scroll-only adaptive. Android and ColorOS decide the actual physical refresh. Neither 1 Hz nor 165 Hz is guaranteed.
-- **Power guard:** scroll hints coalesced to at most ten updates/second, released when idle or when the activity is paused. Display HUD is event-driven, not a per-frame FPS monitor.
+- **Refresh hints:** ColorOS automatic, high-refresh request, highest advertised compatible mode, smart low-battery fallback, and adaptive touch/scroll. In Adaptive mode, the window asks for up to 120 Hz during interaction and withdraws the hint after 1.2 seconds idle or when paused. Android and ColorOS decide the actual physical refresh. Neither 1 Hz nor 165 Hz is guaranteed.
+- **Power guard:** one pending reset during an interaction burst, with no frame polling. An optional manual LTPO snapshot takes readings at 3 and 6 seconds while the app stays in the foreground. Display HUD is event-driven, not a per-frame FPS monitor.
 - **Energy Lab (v1.0):** battery charge counter snapshots in microamp-hours, foreground duration, and instantaneous current if the device exposes these sensors. Sampling occurs only on foreground lifecycle transitions and user-requested reports; no polling, wake locks, or background service. Reports can be copied and the comparison baseline reset. **Battery counters measure the whole device, not isolated FluidGram consumption.** Compare under similar conditions and never infer battery savings from a single reading.
-- **Camera:** round-video 60/LIGHT toggle (subject to camera support), camera flip safeguards, optional haptics.
+- **Camera: round-video 60/30 FPS toggle (subject to camera and encoder support), Telegram session safeguards, optional haptics.
 - **Privacy:** diagnostic clipboard reports contain device display/power readings, not chats, API keys or VPN secrets.
 
 ## Experimental WireGuard VPN (v1.6)
@@ -64,6 +64,6 @@ connectivity until those device measurements succeed.**
 
 ## Build and verification
 
-GitHub Actions runs unit/regression checks and the pinned-upstream overlay check, then builds a signed APK when the required private build secrets are present. Artifact: `FluidGram-OnePlus15-v16-WireGuard-Glass`, containing APK and `FluidGram-APK-SHA256.txt`. A passing source test is not proof of device-specific refresh rate or measured power reduction.
+GitHub Actions runs unit/regression checks and the pinned-upstream overlay check, then builds a signed APK when the required private build secrets are present. Artifact: `FluidGram-OnePlus15-Telegram13.4`, containing APK and `FluidGram-APK-SHA256.txt`. A passing source test is not proof of device-specific refresh rate or measured power reduction.
 
-The package is `dev.fluidgram.oneplus15.web`; versionCode `7248`; minSdk 24 (WireGuard library requirement). GPL-2.0-or-later, based on official Telegram sources.
+The package is `dev.fluidgram.oneplus15.web`; versionCode `7372`; minSdk 24 (WireGuard library requirement). GPL-2.0-or-later, based on official Telegram sources.

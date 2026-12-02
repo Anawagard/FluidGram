@@ -15,8 +15,7 @@ FILES = (
     "TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java",
     "TMessagesProj/src/main/assets/darkblue.attheme",
     "TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java",
-    "TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView.java",
-    "TMessagesProj/src/main/java/org/telegram/messenger/camera/Camera2Session.java",
+    "TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java",
     "TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ThemeColors.java",
     "TMessagesProj/src/main/res/values/strings.xml",
     "TMessagesProj/src/main/res/values/styles.xml",
@@ -35,16 +34,15 @@ def verify():
                 dest.write_bytes(response.read())
         (root / "TMessagesProj/src/main/res/drawable").mkdir(parents=True, exist_ok=True)
         apply(root, "123456", "0" * 32)  # invalid, not for login or distribution
-        camera = (root / "TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView.java").read_text(encoding="utf8")
-        fps = (root / "TMessagesProj/src/main/java/org/telegram/messenger/camera/Camera2Session.java").read_text(encoding="utf8")
+        camera = (root / "TMessagesProj/src/main/java/org/telegram/ui/Components/InstantCameraView2.java").read_text(encoding="utf8")
         palette = (root / "TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ThemeColors.java").read_text(encoding="utf8")
         props = (root / FILES[0]).read_text(encoding="utf8")
         assert "google-services plugin is applied by AppStandalone only" in (root / "TMessagesProj/build.gradle").read_text(encoding="utf8")
-        assert "flipAnimationInProgress)" in camera
-        assert "FluidMotion.videoEncoderFrameRate(videoEncoder, VIDEO_MIME_TYPE, videoWidth, videoHeight, fluidPrefer60Fps)" in camera
-        assert "fluidSwitchingCamera" in camera
-        assert "oldSession.destroy(true, openNewCamera)" in camera
         assert "camera_haptic" in camera
+        assert "camera_round_smooth" in camera
+        assert "RoundVideoSession.FrameRate.FPS_60 : RoundVideoSession.FrameRate.FPS_30" in camera
+        assert "if (session.setCameraFacing(facing))" in camera
+        assert "cameraFlipInProgress" in camera
         settings = (root / "TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java").read_text(encoding="utf8")
         launcher = (root / "TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java").read_text(encoding="utf8")
         manifest = (root / "TMessagesProj/config/release/AndroidManifest_standalone.xml").read_text(encoding="utf8")
@@ -82,22 +80,12 @@ def verify():
         assert "registerDisplayListener(displayListener, adaptiveHandler)" in refresh
         assert "unregisterDisplayListener(displayListener)" in refresh
         assert "postFrameCallback" not in refresh
-        # Catch literal backslash-n leaked into Java by Python string escaping.
-        assert r"setPrefer60Fps(fluidPrefer60Fps);\n" not in camera
-        assert "camera2Sessions[a].setPrefer60Fps(fluidPrefer60Fps);\n" in camera
-        assert "camera2SessionCurrent.setPrefer60Fps(fluidPrefer60Fps);\n" in camera
-        assert "FluidGram: smoother video mode" in camera
-        assert "lastFluidPreviewTapUptime" in camera
-        assert "FluidMotion.isOnePlus15()" in camera
         assert "\"Dark Blue\"" in (root / "TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java").read_text(encoding="utf8")
         assert "fluidglass_v03_applied" not in (root / "TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java").read_text(encoding="utf8")
         assert "chat_outBubble=#FF295358" in (root / "TMessagesProj/src/main/assets/darkblue.attheme").read_text(encoding="utf8")
-        assert "FluidMotion.cameraFlipDurationMillis()" in camera
-        assert "FluidCameraFps.choose(" in fps
-        assert "CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES" in fps
         assert "0xffDDF7F4" in palette
         assert f"APP_PACKAGE={PACKAGE}" in props
-        assert "APP_VERSION_CODE=7248" in props
+        assert "APP_VERSION_CODE=7372" in props
         vpn = (root / "TMessagesProj/src/main/java/org/telegram/ui/FluidVpnProfile.java").read_text(encoding="utf8")
         assert "MAX_CONFIG_BYTES = 64 * 1024" in vpn
         assert "ipv4Default && ipv6Default" in vpn

@@ -52,7 +52,7 @@ public final class FluidLabsActivity extends Activity {
     private static final String[] MODE_NAMES = {
         "ColorOS · Автоматически", "Adaptive+ · Высокая плавность",
         "Максимум · совместимый режим", "Умный · экономия при 20%",
-        "Adaptive · прокрутка / покой"
+        "Adaptive · касание / прокрутка / покой"
     };
     private int dp(float n) { return (int) (n * getResources().getDisplayMetrics().density + .5f); }
     private GradientDrawable background(int first, int second, int radius, boolean border) {
@@ -279,6 +279,21 @@ public final class FluidLabsActivity extends Activity {
                 report.append("Отключённые каналы могут быть намеренно заглушёнными чатами.\n");
             }
         }
+        // Report upstream's local registration state only. Never copy a token or ID.
+        org.telegram.messenger.UserConfig account = org.telegram.messenger.UserConfig
+                .getInstance(org.telegram.messenger.UserConfig.selectedAccount);
+        if (!account.isClientActivated()) {
+            report.append("Push Telegram: нет активного аккаунта.\n");
+        } else {
+            String status = org.telegram.messenger.SharedConfig.pushStringStatus;
+            if ("__NO_GOOGLE_PLAY_SERVICES__".equals(status)) {
+                report.append("Push Telegram: Google Play Services недоступны.\n");
+            } else if ("__FIREBASE_FAILED__".equals(status)) {
+                report.append("Push Telegram: последняя попытка получить токен FCM завершилась ошибкой.\n");
+            }
+            report.append("Локальная регистрация push текущего аккаунта: ")
+                    .append(account.registeredForPush ? "подтверждена Telegram" : "не подтверждена").append("\n");
+        }
         android.os.PowerManager power =
                 (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
         if (power != null) {
@@ -393,7 +408,7 @@ public final class FluidLabsActivity extends Activity {
         section("ЭКРАН  /  ADAPTIVE REFRESH");
         int mode = FluidRefresh.selectedMode(this);
         card("Частота обновления", MODE_NAMES[Math.max(0, Math.min(mode, MODE_NAMES.length - 1))],
-            "Рекомендуется ColorOS · Автоматически: без запросов частоты от FluidGram. Дополнительные режимы ограничены 120 Гц, но могут мешать снижению LTPO в покое.", () -> {
+            "ColorOS Auto не запрашивает частоту. Adaptive запрашивает до 120 Гц при касании и прокрутке, а в покое передаёт управление ColorOS. Фиксированные режимы могут мешать снижению LTPO.", () -> {
                 new AlertDialog.Builder(this).setTitle("Частота обновления")
                     .setSingleChoiceItems(MODE_NAMES, mode, (dlg, which) -> {
                         preferences.edit().putInt("refresh_mode", which).apply();
@@ -424,6 +439,8 @@ public final class FluidLabsActivity extends Activity {
                + "Это прозрачность без оптического преломления и без размытия фона. "
                + "Для применения полностью закройте и снова откройте FluidGram.",
                "experimental_glass_bubbles", false);
+        toggle("Видеокружки · 60 кадров/с", "Запрашивает 60 FPS для следующей записи. Выключите для 30 FPS. Фактическая частота зависит от камеры и кодека.",
+               "camera_round_smooth", true);
         toggle("Тактильное переключение", "Короткий виброотклик при смене камеры видеокружка.",
                "camera_haptic", true);
         section("ПРИВАТНОСТЬ  /  GHOST LAB");
@@ -530,7 +547,7 @@ public final class FluidLabsActivity extends Activity {
                 }
             });
         card("Проверка push · Android", "Диагностика по запросу",
-            "Проверяет разрешение Android 13+, каналы уведомлений и энергосбережение. "
+            "Проверяет регистрацию push в Telegram, разрешения Android, каналы и энергосбережение. "
                 + "Не отправляет тестовые сообщения и не измеряет задержку серверов Telegram.",
             () -> {
                 // Copy exactly the report displayed in this dialog.
@@ -641,19 +658,26 @@ public final class FluidLabsActivity extends Activity {
                 }
             });
         section("ДИАГНОСТИКА  /  COLOROS");
-        card("Снимок LTPO через 3 и 6 секунд", "Сохранённое измерение без касаний",
-            "Снимок относится к прежнему экспериментальному режиму. Для проверки ColorOS Auto используйте системный счётчик. "
-            + "Снимки сохраняются до следующего завершённого измерения. "
-            + "Частоты Android могут отличаться от счётчика LTPO ColorOS.",
-            () -> new AlertDialog.Builder(this)
+        card("Измерить LTPO через 3 и 6 секунд", "Без фонового опроса",
+            "Не касайтесь экрана и не прокручивайте 6 секунд. Затем откройте результат ниже.",
+            () -> {
+                FluidRefresh.startIdleProbe(this);
+                Toast.makeText(this, "Не трогайте экран 6 секунд", Toast.LENGTH_SHORT).show();
+            });
+        card("Результат LTPO", "Последнее завершённое измерение",
+            "Частоты Android могут отличаться от системного счётчика LTPO ColorOS.",
+            () -> {
+                final String snapshot = FluidRefresh.idleReport();
+                new AlertDialog.Builder(this)
                 .setTitle("LTPO · измерение покоя")
-                .setMessage(FluidRefresh.idleReport())
+                .setMessage(snapshot)
                 .setPositiveButton("Скопировать", (dialog, which) -> {
                     ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
                     if (cm != null) cm.setPrimaryClip(ClipData.newPlainText(
-                            "FluidGram LTPO idle report", FluidRefresh.idleReport()));
+                            "FluidGram LTPO idle report", snapshot));
                 })
-                .setNegativeButton("Закрыть", null).show());
+                .setNegativeButton("Закрыть", null).show();
+            });
         card("Скопировать режимы экрана", "Отладка 90 / 120 / 165 Гц",
             "Экспортирует только модель устройства, частоты дисплея и выбранный режим. Без переписок и ключей.",
             () -> {
@@ -661,7 +685,7 @@ public final class FluidLabsActivity extends Activity {
                 if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("FluidGram display report", FluidRefresh.diagnostic(this)));
                 Toast.makeText(this, "Параметры дисплея скопированы", Toast.LENGTH_SHORT).show();
             });
-        TextView footer = text("165 Гц запрашиваются только среди режимов, доступных через Android. При «Автоматически» управление остаётся у ColorOS. Параметры не требуют root или скрытых разрешений.", 12, 0xFF7895AC, false);
+        TextView footer = text("FluidGram запрашивает не более 120 Гц. В режиме «Автоматически» и в покое с Adaptive частотой управляет ColorOS. Параметры не требуют root.", 12, 0xFF7895AC, false);
         footer.setPadding(dp(8), dp(12), dp(8), dp(3));
         root.addView(footer);
     }

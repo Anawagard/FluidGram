@@ -1,7 +1,7 @@
 name: FluidGram Android APK (OnePlus 15)
 on:
   push:
-    branches: [fluidgram-android-v1-20261030]
+    branches: [fluidgram-android-v2-20261202]
     paths:
       - 'fluidgram/**'
       - '.github/workflows/fluidgram-apk.yml'
@@ -62,7 +62,7 @@ jobs:
         run: |
           git init Telegram
           git -C Telegram remote add origin https://github.com/DrKLO/Telegram.git
-          git -C Telegram fetch --depth 1 origin 3de37c8cfb039452be7398909461da6288babf15
+          git -C Telegram fetch --depth 1 origin 378037ad3c81fe838d8e16fbf3af0b4b58e9f0df
           git -C Telegram checkout --detach FETCH_HEAD
           git -C Telegram submodule update --init --recursive --depth=1
       - name: Patch source and restore private build inputs
@@ -101,7 +101,7 @@ jobs:
         if: steps.gate.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: FluidGram-OnePlus15-alpha2
+          name: FluidGram-OnePlus15-alpha3
           path: |
             Telegram/TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/*.apk
             FluidGram-APK-SHA256.txt

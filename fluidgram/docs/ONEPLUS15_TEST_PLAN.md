@@ -1,4 +1,4 @@
-# FluidGram v0.2 hardware acceptance — OnePlus 15 / ColorOS 17
+# FluidGram v0.3 hardware acceptance — OnePlus 15 / ColorOS 17
 
 1. Verify signed package `dev.fluidgram.oneplus15.web` installs alongside official Telegram. Check launcher icon, name, permissions and update signature.
 2. Test account login and 2FA with own Telegram API credentials. Verify logout, multiple accounts, chats, sending photos and links.

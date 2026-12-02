@@ -1,8 +1,8 @@
-# FluidGram v0.2 — Telegram for OnePlus 15 / ColorOS 17
+# FluidGram v0.3 — Telegram for OnePlus 15 / ColorOS 17
 
-**Unofficial Telegram client (GPL-2.0-or-later).** Reviewable source overlay for a pinned official Android Telegram source revision: `3de37c8cfb039452be7398909461da6288babf15` (13.1.1 at project start). This project is a development prototype, **not yet a tested or distributable working messenger APK**.
+**Unofficial Telegram client (GPL-2.0-or-later).** Reviewable source overlay for a pinned official Android Telegram source revision: `378037ad3c81fe838d8e16fbf3af0b4b58e9f0df` (13.4.0 at project start). This project is a development prototype, **not yet a tested or distributable working messenger APK**.
 
-## Completed in v0.2
+## Completed in v0.3
 
 - Independent Android app ID `dev.fluidgram.oneplus15.web`, original teal circle icon and clear unofficial branding.
 - FluidMotion: 440-ms camera-flip transition with custom ColorOS-inspired easing, respecting Android system animation scale.
@@ -28,7 +28,7 @@ Create a dedicated GitHub repository for FluidGram; keep the source public to me
 
 **Never use Telegram's public sample API credentials or release signing key for distributing FluidGram.** Back up your own keystore in a safe private place; loss means signed updates cannot use the same certificate. Do not publish APKs built with test-only credentials. Use a valid Firebase project for the final app; if Firebase registration is unavailable, the Android build configuration must be revised and tested first.
 
-Go to **GitHub Actions → FluidGram Android APK (OnePlus 15) → Run workflow**. When secrets are missing, the validation jobs can pass but the APK stage is skipped. After a real signed build, the downloadable artifact `FluidGram-OnePlus15-alpha2` contains `app.apk` and a SHA-256 checksum. The first build may take substantial CI resources due to Telegram's native libraries.
+Go to **GitHub Actions → FluidGram Android APK (OnePlus 15) → Run workflow**. When secrets are missing, the validation jobs can pass but the APK stage is skipped. After a real signed build, the downloadable artifact `FluidGram-OnePlus15-alpha3` contains `app.apk` and a SHA-256 checksum. The first build may take substantial CI resources due to Telegram's native libraries.
 
 ## Local source validation
 

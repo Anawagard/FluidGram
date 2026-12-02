@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Apply FluidGram v0.2 overlay to pinned Telegram Android checkout."""
+"""Apply FluidGram v0.3 overlay to pinned Telegram Android checkout."""
 import argparse
 import os
 import re
 from pathlib import Path
 
 PACKAGE = "dev.fluidgram.oneplus15"
-UPSTREAM_SHA = "3de37c8cfb039452be7398909461da6288babf15"
+UPSTREAM_SHA = "378037ad3c81fe838d8e16fbf3af0b4b58e9f0df"
 MOTION_CLASS = """/* FluidGram. GPL-2.0-or-later. */
 package org.telegram.ui.Components;
 
@@ -153,7 +153,7 @@ def apply(root, api_id, api_hash):
                                 '<item name="android:windowBackground">#F4F8FC</item>', styles)
         return head + start_tag + section + "</style>" + tail
     rewrite(styles, patch_styles)
-    print("FluidGram v0.2 applied. Install package: " + PACKAGE + ".web")
+    print("FluidGram v0.3 applied. Install package: " + PACKAGE + ".web")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

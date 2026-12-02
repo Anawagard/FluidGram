@@ -152,7 +152,7 @@ class WireGuardPreflight(unittest.TestCase):
         labs = (ROOT / "android" / "FluidLabsActivity.java").read_text()
         self.assertIn("Intent.ACTION_OPEN_DOCUMENT", labs)
         self.assertIn("FluidVpnTunnel.importProfile(input, getPackageName())", labs)
-        self.assertIn("VPN · WIREGUARD", labs)
+        self.assertIn("section(WIREGUARD);", labs)
         self.assertIn("info.dualStackConfigured", labs)
 
 if __name__ == "__main__": unittest.main()

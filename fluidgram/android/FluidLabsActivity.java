@@ -1,37 +1,44 @@
 package org.telegram.ui;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.content.ClipboardManager;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.view.Gravity;
+import android.view.ContextThemeWrapper;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.Display;
 import android.widget.ScrollView;
-import android.widget.HorizontalScrollView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Switch;
 import android.widget.Toast;
 import android.view.HapticFeedbackConstants;
 
-/** FluidGram Labs — standalone, theme-independent experimental control center. */
-public final class FluidLabsActivity extends Activity {
+import androidx.core.graphics.ColorUtils;
+
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.Switch;
+
+/** FluidGram settings using the same palette and controls as Telegram. */
+public final class FluidLabsActivity extends Activity implements NotificationCenter.NotificationCenterDelegate {
     private LinearLayout root;
+    private LinearLayout group;
     private ScrollView labsScroll;
     private static final String STATE_LABS_SCROLL_Y = "fluidgram_labs_scroll_y";
     private final java.util.Map<String, View> sectionAnchors = new java.util.HashMap<>();
     private FluidGlass.Backdrop glassBackdrop;
     private SharedPreferences preferences;
-    private boolean neon;
     private static final int VPN_IMPORT_REQUEST = 17011;
     private static final int VPN_PERMISSION_REQUEST = 17012;
     // Imported profile exists in RAM only; never saved in preferences or a Bundle.
@@ -40,8 +47,19 @@ public final class FluidLabsActivity extends Activity {
     private String vlessSummary = "VLESS пока не подключается: движок не установлен";
     // Cached only while visible; shared with FluidRefresh's single power receiver.
     private int cachedBatteryPercent = -1;
-    private static final int BG = 0xFF050A11;
-    private static final int ACCENT = 0xFFE2F9FF;
+    private static final int SECTION_MENU = 1;
+    private static final String APPEARANCE = "Оформление";
+    private static final String DISPLAY = "Экран";
+    private static final String PRIVACY = "Приватность";
+    private static final String NOTIFICATIONS = "Уведомления";
+    private static final String BATTERY = "Энергосбережение";
+    private static final String ENERGY = "Измерение заряда";
+    private static final String VLESS = "VLESS";
+    private static final String WIREGUARD = "WireGuard";
+    private static final String DIAGNOSTICS = "Диагностика экрана";
+    private static final String[] SECTIONS = {
+        APPEARANCE, DISPLAY, PRIVACY, NOTIFICATIONS, BATTERY, ENERGY, VLESS, WIREGUARD, DIAGNOSTICS
+    };
     private static final String[] GHOST_INDICATOR_KEYS = {
         "ghost_hide_typing", "ghost_hide_recording_audio",
         "ghost_hide_audio_upload_indicator", "ghost_hide_recording_video",
@@ -55,19 +73,10 @@ public final class FluidLabsActivity extends Activity {
         "Adaptive · прокрутка / покой"
     };
     private int dp(float n) { return (int) (n * getResources().getDisplayMetrics().density + .5f); }
-    private GradientDrawable background(int first, int second, int radius, boolean border) {
-        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{first, second});
-        d.setCornerRadius(dp(radius));
-        if (border) d.setStroke(dp(1), neon ? 0xAA3FFFE9 : 0x665C91B0);
-        return d;
-    }
     @Override public void onCreate(Bundle savedInstance) {
         super.onCreate(savedInstance);
         preferences = FluidRefresh.prefs(this);
-        neon = preferences.getBoolean("neon_labs", true);
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
+        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didSetNewTheme);
         render();
         if (savedInstance != null) {
             restoreScrollAfterRecreation(savedInstance.getInt(STATE_LABS_SCROLL_Y, 0));
@@ -204,6 +213,7 @@ public final class FluidLabsActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewTheme);
         pendingVpnConfig = null;
         super.onDestroy();
     }
@@ -227,6 +237,14 @@ public final class FluidLabsActivity extends Activity {
                 && (power == null || !power.isPowerSaveMode())
                 && !FluidRefresh.isThermallyConstrained(this);
     }
+    @Override public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.didSetNewTheme && !isFinishing() && !isDestroyed()) render();
+    }
+
+    private int color(int key) {
+        return Theme.getColor(key);
+    }
+
     private TextView text(String content, int sp, int color, boolean bold) {
         TextView v = new TextView(this);
         v.setText(content);
@@ -235,7 +253,7 @@ public final class FluidLabsActivity extends Activity {
         if (bold) v.setTypeface(null, Typeface.BOLD);
         return v;
     }
-    private LinearLayout.LayoutParams margins(int bottom) {
+    private LinearLayout.LayoutParams spacingBelow(int bottom) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.bottomMargin = dp(bottom);
         return p;
@@ -344,25 +362,48 @@ public final class FluidLabsActivity extends Activity {
         // Rebuilding glass surfaces must not throw the user back to the top.
         final ScrollView previousScroll = labsScroll;
         final int previousY = previousScroll == null ? 0 : previousScroll.getScrollY();
-        neon = preferences.getBoolean("neon_labs", true);
+        final int surface = color(Theme.key_windowBackgroundWhite);
+        final int page = color(Theme.key_windowBackgroundGray);
+        updateSystemBars(surface, page);
+        sectionAnchors.clear();
+        glassBackdrop = null;
+        group = null;
+
+        ActionBar bar = new ActionBar(this);
+        bar.setOccupyStatusBar(false);
+        bar.setBackgroundColor(surface);
+        int ink = color(Theme.key_windowBackgroundWhiteBlackText);
+        bar.setTitleColor(ink);
+        bar.setItemsColor(ink, false);
+        bar.setItemsBackgroundColor(color(Theme.key_listSelector), false);
+        bar.setBackButtonImage(R.drawable.ic_ab_back);
+        bar.setBackButtonContentDescription("Назад");
+        bar.setTitle("FluidGram");
+        bar.createMenu().addItem(SECTION_MENU, R.drawable.ic_ab_other).setContentDescription("Разделы");
+        bar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+            @Override public void onItemClick(int id) {
+                if (id == -1) finish();
+                else if (id == SECTION_MENU) showSections();
+            }
+        });
+
         ScrollView scroll = new ScrollView(this);
         labsScroll = scroll;
-        sectionAnchors.clear();
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(Color.TRANSPARENT);
+        scroll.setBackgroundColor(page);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(22), dp(18), dp(38));
+        root.setPadding(0, 0, 0, dp(16));
         scroll.addView(root);
-        FrameLayout scene = new FrameLayout(this);
-        scene.setBackgroundColor(BG);
-        glassBackdrop = null;
-        if (!preferences.getBoolean("reduce_glass_transparency", false)) {
-            glassBackdrop = new FluidGlass.Backdrop(this);
-            scene.addView(glassBackdrop, new FrameLayout.LayoutParams(-1, -1));
-            FluidGlass.setAmbientBlur(glassBackdrop, allowGlassBlur());
-        }
-        scene.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout scene = new LinearLayout(this);
+        scene.setOrientation(LinearLayout.VERTICAL);
+        scene.setBackgroundColor(page);
+        scene.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        View barDivider = new View(this);
+        barDivider.setBackgroundColor(color(Theme.key_divider));
+        scene.addView(barDivider, new LinearLayout.LayoutParams(-1, 1));
+        scene.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(scene);
         if (previousScroll != null) {
             scroll.post(() -> {
@@ -372,29 +413,31 @@ public final class FluidLabsActivity extends Activity {
                 scroll.scrollTo(0, Math.min(previousY, limit));
             });
         }
-        TextView back = text("‹   НАЗАД К НАСТРОЙКАМ", 13, ACCENT, true);
-        back.setPadding(dp(8), dp(8), dp(8), dp(20));
-        back.setOnClickListener(v -> finish());
-        root.addView(back);
-        LinearLayout hero = new LinearLayout(this);
-        hero.setOrientation(LinearLayout.VERTICAL);
-        hero.setPadding(dp(21), dp(22), dp(21), dp(23));
-        hero.setBackground(FluidGlass.surface(this, true));
-        hero.setElevation(dp(8));
-        TextView eyebrow = text("FLUIDGRAM  /  GLASS LABS  1.6", 12, 0xFFB6FFEE, true);
-        hero.addView(eyebrow, margins(9));
-        TextView headline = text("Живое стекло.\nТвой Telegram.", 27, Color.WHITE, true);
-        hero.addView(headline, margins(10));
-        TextView desc = text("Стеклянные слои, световые отражения и плавность с контролем расхода энергии.", 14, 0xFFC6DBE7, false);
-        hero.addView(desc);
-        root.addView(hero, margins(15));
-        root.addView(quickNavigation(), margins(22));
+        section(APPEARANCE);
+        toggle("Световые блики", "Добавляет отражения и подсветку в предпросмотре стекла.",
+               "neon_labs", true);
+        toggle("Непрозрачные карточки", "Убирает прозрачность и размытие в предпросмотре.",
+               "reduce_glass_transparency", false);
+        toggle("Спокойная навигация", "Переходит к разделам без анимации прокрутки.",
+               "reduce_motion_labs", false);
+        toggle("Стеклянные сообщения · эксперимент",
+               "Дополнительно уменьшает непрозрачность входящих и исходящих пузырей в 2 раза "
+               + "в реальных чатах Telegram, включая светлую и тёмную темы. "
+               + "Это прозрачность без оптического преломления и без размытия фона. "
+               + "Для применения полностью закройте и снова откройте FluidGram.",
+               "experimental_glass_bubbles", false);
+        toggle("Тактильное переключение", "Короткий виброотклик при смене камеры видеокружка.",
+               "camera_haptic", true);
+        addGlassPreview();
 
-        section("ЭКРАН  /  ADAPTIVE REFRESH");
+        section(DISPLAY);
         int mode = FluidRefresh.selectedMode(this);
         card("Частота обновления", MODE_NAMES[Math.max(0, Math.min(mode, MODE_NAMES.length - 1))],
             "Рекомендуется ColorOS · Автоматически: без запросов частоты от FluidGram. Дополнительные режимы ограничены 120 Гц, но могут мешать снижению LTPO в покое.", () -> {
-                new AlertDialog.Builder(this).setTitle("Частота обновления")
+                Context dialogContext = new ContextThemeWrapper(this, Theme.isCurrentThemeDark()
+                        ? android.R.style.Theme_Material_Dialog_Alert
+                        : android.R.style.Theme_Material_Light_Dialog_Alert);
+                new android.app.AlertDialog.Builder(dialogContext).setTitle("Частота обновления")
                     .setSingleChoiceItems(MODE_NAMES, mode, (dlg, which) -> {
                         preferences.edit().putInt("refresh_mode", which).apply();
                         dlg.dismiss();
@@ -407,26 +450,11 @@ public final class FluidLabsActivity extends Activity {
              Math.round(d.getRefreshRate()) + " Гц сейчас  /  до " +
                      Math.round(FluidRefresh.maxSupportedHz(this)) + " Гц доступно",
              "Android сообщает режимы дисплея, а не реальную частоту LTPO. ColorOS Auto не гарантирует 1 Гц.", null);
-        section("ОСОБЕННОСТИ  /  LIVE");
         toggle("Экран · частота HUD", "Показывает частоту дисплея по событиям Android, без постоянной отрисовки. Не измеряет FPS приложения.",
                "show_vsync", false);
         toggle("Экран без сна", "Не выключать экран, пока FluidGram открыт. Может повышать расход энергии.",
                "keep_screen_on", false);
-        toggle("Непрозрачные карточки", "Контрастные поверхности без декоративного размытия и прозрачных слоёв в Labs. Можно отключить в любой момент.",
-               "reduce_glass_transparency", false);
-        toggle("Спокойная навигация", "Мгновенные переходы между разделами Labs без анимации прокрутки. Также учитывает системное отключение анимаций.",
-               "reduce_motion_labs", false);
-        toggle("Glass highlights", "Световые отражения и контрастная подсветка стеклянных элементов.",
-               "neon_labs", true);
-        toggle("Liquid Glass · сообщения (эксперимент)",
-               "Дополнительно уменьшает непрозрачность входящих и исходящих пузырей в 2 раза "
-               + "в реальных чатах Telegram, включая светлую и тёмную темы. "
-               + "Это прозрачность без оптического преломления и без размытия фона. "
-               + "Для применения полностью закройте и снова откройте FluidGram.",
-               "experimental_glass_bubbles", false);
-        toggle("Тактильное переключение", "Короткий виброотклик при смене камеры видеокружка.",
-               "camera_haptic", true);
-        section("ПРИВАТНОСТЬ  /  GHOST LAB");
+        section(PRIVACY);
         toggle("Не показывать «печатает…»",
                "Опционально блокирует исходящие Telegram messages.setTyping с действием typing "
                + "до отправки в сеть. Не скрывает прочтение, онлайн, запись, загрузку "
@@ -499,7 +527,7 @@ public final class FluidLabsActivity extends Activity {
                         render();
                     })
                     .setNegativeButton("Отмена", null).show());
-        section("УВЕДОМЛЕНИЯ  /  TELEGRAM");
+        section(NOTIFICATIONS);
         android.app.NotificationManager notificationManager =
                 (android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         boolean notificationsEnabled = notificationManager != null
@@ -537,6 +565,7 @@ public final class FluidLabsActivity extends Activity {
                 final String reportSnapshot = notificationHealthReport();
                 new AlertDialog.Builder(this)
                     .setTitle("FluidGram · диагностика уведомлений")
+                    .forceVerticalButtons()
                     .setMessage(reportSnapshot)
                     .setNeutralButton("Настройки уведомлений", (dialog, which) -> {
                         Intent settings = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
@@ -560,7 +589,7 @@ public final class FluidLabsActivity extends Activity {
                     .setPositiveButton("Закрыть", null)
                     .show();
             });
-        section("ЭНЕРГОЭФФЕКТИВНОСТЬ");
+        section(BATTERY);
         android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
         boolean saver = pm != null && pm.isPowerSaveMode();
         int charge = cachedBatteryPercent >= 0 ? cachedBatteryPercent
@@ -569,8 +598,8 @@ public final class FluidLabsActivity extends Activity {
         card("Энергетический профиль", charge + "% · " +
                 (saver ? "энергосбережение Android" : "обычный режим")
                 + (hot ? " · ТЕРМОЗАЩИТА" : ""),
-            "При ≤20%, системном энергосбережении или сильном нагреве Android (severe+) отключаются запросы повышенной частоты и размытие Glass Labs. Возврат автоматический; экономия требует измерений.", null);
-        section("ENERGY LAB  /  БЕЗ ФОНОВОГО ОПРОСА");
+            "При ≤20%, системном энергосбережении или сильном нагреве Android (severe+) отключаются запросы повышенной частоты и размытие в предпросмотре стекла. Возврат автоматический; экономия требует измерений.", null);
+        section(ENERGY);
         card("Измерение заряда устройства", "Снимок по запросу",
             "Сравнивай показания до и после использования. Датчик учитывает весь телефон, а не только FluidGram. Никаких таймеров и фонового мониторинга.",
             () -> new AlertDialog.Builder(this)
@@ -591,7 +620,7 @@ public final class FluidLabsActivity extends Activity {
                 FluidEnergy.reset(this);
                 Toast.makeText(this, "Новая точка отсчёта сохранена", Toast.LENGTH_SHORT).show();
             });
-        section("VLESS · ПОДГОТОВКА");
+        section(VLESS);
         card("Проверить VLESS-ссылку", vlessSummary,
             "Проверка формата vless://, UUID, TLS/REALITY и транспорта. " +
             "Подключение и импорт ключей пока НЕ реализованы; ссылка не сохраняется.",
@@ -599,8 +628,15 @@ public final class FluidLabsActivity extends Activity {
                 final android.widget.EditText field = new android.widget.EditText(this);
                 field.setSingleLine(true);
                 field.setHint("vless://UUID@server:443?security=reality...");
+                field.setTextColor(color(Theme.key_dialogTextBlack));
+                field.setHintTextColor(color(Theme.key_dialogTextHint));
+                field.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                        color(Theme.key_dialogInputField)));
+                LinearLayout input = new LinearLayout(this);
+                input.setPaddingRelative(dp(24), dp(4), dp(24), dp(4));
+                input.addView(field, new LinearLayout.LayoutParams(-1, -2));
                 new AlertDialog.Builder(this).setTitle("Проверка VLESS")
-                    .setView(field)
+                    .setView(input)
                     .setPositiveButton("Проверить", (dialog, which) -> {
                         try {
                             FluidVlessProfile.Info info = FluidVlessProfile.inspect(field.getText().toString().trim());
@@ -614,7 +650,7 @@ public final class FluidLabsActivity extends Activity {
                         render();
                     }).setNegativeButton("Отмена", null).show();
             });
-        section("VPN · WIREGUARD");
+        section(WIREGUARD);
         card("Состояние VPN", FluidVpnTunnel.statusLabel(),
             "Встроенный WireGuard (официальный движок). Только трафик FluidGram; другие приложения не маршрутизируются. "
             + "Состояние туннеля не доказывает доступность сервера или отсутствие утечек.", null);
@@ -640,7 +676,7 @@ public final class FluidLabsActivity extends Activity {
                     Toast.makeText(this, "Настройки VPN недоступны", Toast.LENGTH_LONG).show();
                 }
             });
-        section("ДИАГНОСТИКА  /  COLOROS");
+        section(DIAGNOSTICS);
         card("Снимок LTPO через 3 и 6 секунд", "Сохранённое измерение без касаний",
             "Снимок относится к прежнему экспериментальному режиму. Для проверки ColorOS Auto используйте системный счётчик. "
             + "Снимки сохраняются до следующего завершённого измерения. "
@@ -661,46 +697,34 @@ public final class FluidLabsActivity extends Activity {
                 if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("FluidGram display report", FluidRefresh.diagnostic(this)));
                 Toast.makeText(this, "Параметры дисплея скопированы", Toast.LENGTH_SHORT).show();
             });
-        TextView footer = text("165 Гц запрашиваются только среди режимов, доступных через Android. При «Автоматически» управление остаётся у ColorOS. Параметры не требуют root или скрытых разрешений.", 12, 0xFF7895AC, false);
-        footer.setPadding(dp(8), dp(12), dp(8), dp(3));
+        TextView footer = text("165 Гц запрашиваются только среди режимов, доступных через Android. При «Автоматически» управление остаётся у ColorOS. Параметры не требуют root или скрытых разрешений.", 13, color(Theme.key_windowBackgroundWhiteGrayText2), false);
+        footer.setPaddingRelative(dp(20), dp(12), dp(20), dp(8));
         root.addView(footer);
     }
-    /** One-shot, accessible ColorOS-style navigation; no polling or animation loop. */
-    private View quickNavigation() {
-        HorizontalScrollView rail = new HorizontalScrollView(this);
-        rail.setHorizontalScrollBarEnabled(false);
-        rail.setFillViewport(false);
-        LinearLayout chips = new LinearLayout(this);
-        chips.setOrientation(LinearLayout.HORIZONTAL);
-        chips.setPadding(dp(2), dp(2), dp(2), dp(2));
-        String[][] destinations = {
-            {"Экран", "ЭКРАН  /  ADAPTIVE REFRESH"},
-            {"Ghost Lab", "ПРИВАТНОСТЬ  /  GHOST LAB"},
-            {"Уведомления", "УВЕДОМЛЕНИЯ  /  TELEGRAM"},
-            {"Энергия", "ЭНЕРГОЭФФЕКТИВНОСТЬ"},
-            {"VPN", "VPN · WIREGUARD"},
-            {"Диагностика", "ДИАГНОСТИКА  /  COLOROS"}
-        };
-        for (String[] destination : destinations) {
-            TextView chip = text(destination[0], 14, ACCENT, true);
-            chip.setGravity(Gravity.CENTER);
-            chip.setMinHeight(dp(48));
-            chip.setPadding(dp(17), dp(10), dp(17), dp(10));
-            GradientDrawable pill = new GradientDrawable();
-            pill.setColor(0xB0274558);
-            pill.setCornerRadius(dp(24));
-            pill.setStroke(dp(1), 0x7795C9D9);
-            chip.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(0x44FFFFFF), pill, null));
-            chip.setFocusable(true);
-            chip.setContentDescription("Перейти к разделу " + destination[0]);
-            chip.setOnClickListener(v -> jumpToSection(destination[1]));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
-            params.rightMargin = dp(9);
-            chips.addView(chip, params);
+
+    private void updateSystemBars(int surface, int page) {
+        getWindow().setStatusBarColor(surface);
+        getWindow().setNavigationBarColor(page);
+        View decor = getWindow().getDecorView();
+        int flags = decor.getSystemUiVisibility();
+        flags = ColorUtils.calculateLuminance(surface) > .179
+                ? flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                : flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            flags = ColorUtils.calculateLuminance(page) > .179
+                    ? flags | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                    : flags & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         }
-        rail.addView(chips);
-        return rail;
+        decor.setSystemUiVisibility(flags);
+    }
+
+    /** Keep quick jumps one tap away without a horizontally scrolling strip. */
+    private void showSections() {
+        new AlertDialog.Builder(this)
+                .setTitle("Разделы FluidGram")
+                .setItems(SECTIONS, (dialog, index) -> jumpToSection(SECTIONS[index]))
+                .setNegativeButton("Отмена", null)
+                .show();
     }
 
     private void jumpToSection(String title) {
@@ -722,45 +746,105 @@ public final class FluidLabsActivity extends Activity {
     }
 
     private void section(String title) {
-        TextView t = text(title, 12, ACCENT, true);
-        t.setPadding(dp(4), dp(6), dp(4), dp(11));
+        TextView t = text(title, 14, color(Theme.key_windowBackgroundWhiteBlueHeader), true);
+        t.setPaddingRelative(dp(20), dp(15), dp(20), dp(9));
+        if (android.os.Build.VERSION.SDK_INT >= 28) t.setAccessibilityHeading(true);
         root.addView(t);
         sectionAnchors.put(title, t);
+        group = new LinearLayout(this);
+        group.setOrientation(LinearLayout.VERTICAL);
+        group.setBackgroundColor(color(Theme.key_windowBackgroundWhite));
+        root.addView(group, spacingBelow(6));
     }
+
+    private void addSettingsRow(View row) {
+        if (group.getChildCount() != 0) {
+            View divider = new View(this);
+            divider.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            divider.setBackgroundColor(color(Theme.key_divider));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, 1);
+            params.setMarginStart(dp(20));
+            group.addView(divider, params);
+        }
+        group.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void styleRow(LinearLayout row, boolean clickable) {
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(52));
+        row.setPaddingRelative(dp(20), dp(11), dp(20), dp(11));
+        if (clickable) {
+            row.setBackground(Theme.createSelectorDrawable(color(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL));
+            row.setFocusable(true);
+        }
+    }
+
+    private LinearLayout rowLabels(String title, String value, String details) {
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.addView(text(title, 16, color(Theme.key_windowBackgroundWhiteBlackText), false),
+                spacingBelow(3));
+        if (value != null) {
+            labels.addView(text(value, 14, color(Theme.key_windowBackgroundWhiteBlueText), false),
+                    spacingBelow(4));
+        }
+        labels.addView(text(details, 13, color(Theme.key_windowBackgroundWhiteGrayText2), false));
+        return labels;
+    }
+
     private void card(String heading, String value, String description, Runnable click) {
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(17), dp(16), dp(17), dp(16));
-        panel.setBackground(FluidGlass.surface(this, false));
-        panel.setElevation(dp(5));
-        panel.addView(text(heading, 17, Color.WHITE, true), margins(5));
-        panel.addView(text(value, 14, ACCENT, true), margins(6));
-        panel.addView(text(description, 12, 0xFFA9BECD, false));
+        LinearLayout row = new LinearLayout(this);
+        styleRow(row, click != null);
+        LinearLayout labels = rowLabels(heading, value, description);
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         if (click != null) {
-            panel.setClickable(true);
-            panel.setOnClickListener(v -> {
-                panel.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            TextView arrow = text(getResources().getConfiguration().getLayoutDirection()
+                    == View.LAYOUT_DIRECTION_RTL ? "‹" : "›", 24,
+                    color(Theme.key_windowBackgroundWhiteGrayIcon), false);
+            arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams arrowParams = new LinearLayout.LayoutParams(-2, -2);
+            arrowParams.setMarginStart(dp(16));
+            row.addView(arrow, arrowParams);
+            labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            row.setContentDescription(heading + "\n" + value + "\n" + description);
+            row.setOnClickListener(v -> {
+                row.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 click.run();
             });
         }
-        root.addView(panel, margins(10));
+        addSettingsRow(row);
     }
+
     private void toggle(String name, String details, String key, boolean initial) {
-        LinearLayout panel = new LinearLayout(this);
-        panel.setGravity(Gravity.CENTER_VERTICAL);
-        panel.setPadding(dp(15), dp(13), dp(13), dp(13));
-        panel.setBackground(FluidGlass.surface(this, false));
-        panel.setElevation(dp(5));
-        LinearLayout labels = new LinearLayout(this);
-        labels.setOrientation(LinearLayout.VERTICAL);
-        labels.addView(text(name, 16, Color.WHITE, true), margins(5));
-        labels.addView(text(details, 12, 0xFFADBECE, false));
-        panel.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         Switch sw = new Switch(this);
-        sw.setChecked(preferences.getBoolean(key, initial));
-        panel.addView(sw);
-        sw.setOnCheckedChangeListener((button, isChecked) -> {
+        sw.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked,
+                Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
+        sw.setChecked(preferences.getBoolean(key, initial), false);
+        sw.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+
+        LinearLayout row = new LinearLayout(this) {
+            @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(info);
+                info.setClassName(android.widget.Switch.class.getName());
+                info.setCheckable(true);
+                info.setChecked(sw.isChecked());
+            }
+        };
+        styleRow(row, true);
+        row.setContentDescription(name + "\n" + details);
+        LinearLayout labels = rowLabels(name, null, details);
+        labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams switchParams = new LinearLayout.LayoutParams(dp(37), dp(24));
+        switchParams.setMarginStart(dp(16));
+        row.addView(sw, switchParams);
+        row.setOnClickListener(v -> {
+            boolean isChecked = !sw.isChecked();
+            sw.setChecked(isChecked, android.os.Build.VERSION.SDK_INT < 26
+                    || android.animation.ValueAnimator.areAnimatorsEnabled());
             preferences.edit().putBoolean(key, isChecked).apply();
+            row.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
             if ("neon_labs".equals(key) || "reduce_glass_transparency".equals(key)) render();
             if ("experimental_glass_bubbles".equals(key)) {
                 Toast.makeText(this, "Перезапустите FluidGram для применения стекла в чатах",
@@ -768,7 +852,29 @@ public final class FluidLabsActivity extends Activity {
             }
             FluidRefresh.refresh(this);
         });
-        panel.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
-        root.addView(panel, margins(10));
+        addSettingsRow(row);
+    }
+
+    /** Glass is an opt-in visual experiment, not the skin of every settings row. */
+    private void addGlassPreview() {
+        FrameLayout preview = new FrameLayout(this);
+        preview.setBackgroundColor(0xFF152630);
+        if (!preferences.getBoolean("reduce_glass_transparency", false)) {
+            glassBackdrop = new FluidGlass.Backdrop(this);
+            preview.addView(glassBackdrop, new FrameLayout.LayoutParams(-1, -1));
+            FluidGlass.setAmbientBlur(glassBackdrop, allowGlassBlur());
+        }
+        TextView sample = text("Предпросмотр стекла", 14, Color.WHITE, true);
+        sample.setGravity(Gravity.CENTER_VERTICAL);
+        sample.setMinHeight(dp(52));
+        sample.setPaddingRelative(dp(16), dp(8), dp(16), dp(8));
+        sample.setBackground(FluidGlass.surface(this, true));
+        FrameLayout.LayoutParams panel = new FrameLayout.LayoutParams(-1, -2);
+        panel.setMargins(dp(12), dp(12), dp(12), dp(12));
+        preview.addView(sample, panel);
+        LinearLayout.LayoutParams params = spacingBelow(6);
+        params.setMarginStart(dp(20));
+        params.setMarginEnd(dp(20));
+        root.addView(preview, params);
     }
 }

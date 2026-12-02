@@ -8,7 +8,7 @@ SOURCE = (Path(__file__).resolve().parents[1] / "android" / "FluidLabsActivity.j
 class NotificationBatteryAdviceTest(unittest.TestCase):
     def test_copied_push_report_matches_displayed_snapshot(self):
         start = SOURCE.index('card("Проверка push · Android"')
-        end = SOURCE.index('section("ЭНЕРГОЭФФЕКТИВНОСТЬ")', start)
+        end = SOURCE.index('section(BATTERY)', start)
         dialog = SOURCE[start:end]
         self.assertEqual(dialog.count("notificationHealthReport()"), 1)
         self.assertIn("final String reportSnapshot = notificationHealthReport();", dialog)

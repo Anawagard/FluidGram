@@ -50,7 +50,7 @@ def verify():
         manifest = (root / "TMessagesProj/config/release/AndroidManifest_standalone.xml").read_text(encoding="utf8")
         labs = (root / "TMessagesProj/src/main/java/org/telegram/ui/FluidLabsActivity.java").read_text(encoding="utf8")
         refresh = (root / "TMessagesProj/src/main/java/org/telegram/ui/FluidRefresh.java").read_text(encoding="utf8")
-        assert "FluidGram Labs" in settings and "case 27:" in settings
+        assert "Оформление, приватность и VPN" in settings and "case 27:" in settings
         assert "FluidLabsActivity.class" in settings
         connections = (root / "TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java").read_text(encoding="utf8")
         privacy = (root / "TMessagesProj/src/main/java/org/telegram/tgnet/FluidPrivacy.java").read_text(encoding="utf8")
@@ -67,7 +67,7 @@ def verify():
         assert "FluidRefresh.pause(this)" in launcher
         assert 'android:name="org.telegram.ui.FluidLabsActivity"' in manifest
         assert 'android:exported="false"' in manifest
-        assert "Экран · частота HUD" in labs and "Glass highlights" in labs
+        assert "Экран · частота HUD" in labs and "Предпросмотр стекла" in labs
         assert "FluidGlass.surface(this, true)" in labs
         assert '"experimental_glass_bubbles", false' in labs
         assert "FluidGlass.chatBubbleColor(" in (root / "TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java").read_text(encoding="utf8")
@@ -97,7 +97,7 @@ def verify():
         assert "CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES" in fps
         assert "0xffDDF7F4" in palette
         assert f"APP_PACKAGE={PACKAGE}" in props
-        assert "APP_VERSION_CODE=7248" in props
+        assert "APP_VERSION_CODE=7249" in props
         vpn = (root / "TMessagesProj/src/main/java/org/telegram/ui/FluidVpnProfile.java").read_text(encoding="utf8")
         assert "MAX_CONFIG_BYTES = 64 * 1024" in vpn
         assert "ipv4Default && ipv6Default" in vpn

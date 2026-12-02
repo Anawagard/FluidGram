@@ -314,7 +314,7 @@ def apply(root, api_id, api_hash):
     props = root / "gradle.properties"
     def patch_properties(s):
         s = replace_exact(s, "APP_PACKAGE=org.telegram.messenger", "APP_PACKAGE=" + PACKAGE, props)
-        return replace_exact(s, "APP_VERSION_CODE=7237", "APP_VERSION_CODE=7248", props)
+        return replace_exact(s, "APP_VERSION_CODE=7237", "APP_VERSION_CODE=7249", props)
     rewrite(props, patch_properties)
 
     buildvars = root / "TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java"
@@ -458,8 +458,8 @@ def apply(root, api_id, api_hash):
         if src.count(needle) != 1:
             raise RuntimeError("Settings menu anchor changed")
         line = """        items.add(SettingCell.Factory.of(27, 0xFF4DDFCE, 0xFF176487,
-                R.drawable.settings_power, "FluidGram Labs",
-                "165 Гц · ColorOS · необычные функции"));
+                R.drawable.settings_chat, "FluidGram",
+                "Оформление, приватность и VPN"));
 """
         src = src.replace(needle, line + needle, 1)
         click = """            case 27:

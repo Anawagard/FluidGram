@@ -39,16 +39,19 @@ class GlassLabsRegression(unittest.TestCase):
         self.assertIn('"reduce_glass_transparency".equals(key)) render()', labs)
         self.assertIn('toggle("Непрозрачные карточки"', labs)
 
-    def test_glass_is_used_in_settings_and_paused(self):
+    def test_glass_is_limited_to_preview_and_paused(self):
         source = (ROOT / "android" / "FluidLabsActivity.java").read_text()
-        self.assertGreaterEqual(source.count("FluidGlass.surface("), 3)
+        preview = source.split("private void addGlassPreview()", 1)[1]
+        self.assertEqual(source.count("FluidGlass.surface("), 1)
+        self.assertIn("FluidGlass.surface(this, true)", preview)
         self.assertIn("FluidGlass.setAmbientBlur(glassBackdrop, false)", source)
-        self.assertIn("scene.addView(glassBackdrop", source)
-        self.assertIn("scene.addView(scroll", source)
+        self.assertIn("preview.addView(glassBackdrop", preview)
+        self.assertIn("preview.addView(sample", preview)
+        self.assertNotIn("scene.addView(glassBackdrop", source)
     def test_overlay_includes_glass(self):
         source = (ROOT / "scripts" / "apply_fluidgram.py").read_text()
         self.assertIn('"FluidGlass.java"', source)
-        self.assertIn("APP_VERSION_CODE=7248", source)
+        self.assertIn("APP_VERSION_CODE=7249", source)
 
     def test_refresh_hud_is_event_driven_and_releases_listener(self):
         source = (ROOT / "android" / "FluidRefresh.java").read_text()
@@ -135,7 +138,7 @@ class GlassLabsRegression(unittest.TestCase):
         self.assertIn("FluidEnergy.report(this)", labs)
         self.assertIn("FluidEnergy.reset(this)", labs)
         self.assertIn('"FluidEnergy.java"', patch)
-        self.assertIn("GLASS LABS  1.6", labs)
+        self.assertIn("section(ENERGY);", labs)
 
     def test_battery_threshold_is_event_driven_and_coalesced(self):
         source = (ROOT / "android" / "FluidRefresh.java").read_text()

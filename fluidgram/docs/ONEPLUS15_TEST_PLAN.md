@@ -7,6 +7,8 @@
 5. Compare Camera2 device-supported frame ranges with chosen 30-FPS preference; measure actual encoded FPS/bitrate (not simply UI rendering rate) and dropped frames.
 6. Test recording with low light, bright light, other apps using microphone/camera, screen rotation and incoming calls. Observe ColorOS 17 camera/mic privacy indicators.
 7. Test dark/light themes, accessibility reduce motion, display refresh rate, gesture navigation, status-bar cutout and back gestures.
-8. Monitor temperature, RAM, battery, notifications and background app behavior with official Telegram as a baseline. Collect logs with personal contents redacted.
+8. Open Settings → FluidGram. In light and dark Telegram themes (including scheduled switching), verify the toolbar stays in place, each item in «Разделы» reaches its section, and Back returns to Telegram Settings. Verify large Android font size, TalkBack switch state, readable long labels, and scroll position after rotation.
+9. Toggle glass highlights and the opaque preview, then reopen FluidGram. Verify the preview reflects saved preferences, surrounding settings stay readable, and the theme/rotation never changes display mode, privacy or VPN settings.
+10. Monitor temperature, RAM, battery, notifications and background app behavior with official Telegram as a baseline. Collect logs with personal contents redacted.
 
 **Pass criteria:** no recorded-message loss, no unexpected camera switches, no camera permission regressions, 30 FPS when supported without visible instability, and no material increase in crashes/thermal drain over the official client. Numbers above are QA targets, not achieved results.

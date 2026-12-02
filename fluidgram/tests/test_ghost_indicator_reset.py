@@ -25,7 +25,7 @@ class GhostIndicatorResetTests(unittest.TestCase):
 
     def test_reset_requires_confirmation_and_disables_only_indicators(self):
         start = SOURCE.index('card("Сброс индикаторов Ghost"')
-        end = SOURCE.index('section("УВЕДОМЛЕНИЯ  /  TELEGRAM")', start)
+        end = SOURCE.index('section(NOTIFICATIONS)', start)
         block = SOURCE[start:end]
         self.assertIn('new AlertDialog.Builder(this)', block)
         self.assertIn('.setPositiveButton("Сбросить"', block)

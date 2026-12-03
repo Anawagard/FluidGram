@@ -42,8 +42,8 @@ class AudioUploadGhostTests(unittest.TestCase):
         self.assertIn('toggle("Не показывать «загружает аудио…»"', self.labs)
         self.assertIn('"ghost_hide_audio_upload_indicator", false', self.labs)
         self.assertIn('"ghost_hide_recording_audio", false', self.labs)
-        self.assertIn("Сам файл и сообщение", self.labs)
-        self.assertIn("Не скрывает статус онлайн, прочтение", self.labs)
+        self.assertIn("Отправка сообщений и файлов продолжает работать", self.labs)
+        self.assertIn("Онлайн, прочтение, секретные чаты и действия на других устройствах не скрываются", self.labs)
 
 
 if __name__ == "__main__":

@@ -45,8 +45,8 @@ class StickerChoiceGhostTests(unittest.TestCase):
         self.assertIn('toggle("Не показывать «выбирает стикер…»"', self.labs)
         self.assertIn('"ghost_hide_choosing_sticker", false', self.labs)
         self.assertIn('"ghost_hide_typing", false', self.labs)
-        self.assertIn("Сами стикеры и сообщения", self.labs)
-        self.assertIn("Не скрывает онлайн, прочтение", self.labs)
+        self.assertIn("Отправка сообщений и файлов продолжает работать", self.labs)
+        self.assertIn("Онлайн, прочтение, секретные чаты и действия на других устройствах не скрываются", self.labs)
 
 
 if __name__ == "__main__":

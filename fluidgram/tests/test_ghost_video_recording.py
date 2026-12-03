@@ -35,8 +35,8 @@ def test_video_recording_switch_is_independent_and_off_by_default():
     assert 'enabled("ghost_hide_typing")' in privacy
     assert 'enabled("ghost_hide_recording_audio")' in privacy
     assert 'enabled("ghost_hide_recording_video")' in privacy
-    assert 'Не блокирует ' in labs
-    assert 'Другие клиенты Telegram' in labs
+    assert 'Отправка сообщений и файлов продолжает работать' in labs
+    assert 'действия на других устройствах не скрываются' in labs
 
 def test_round_video_recording_has_separate_network_filter_and_switch():
     method = privacy.split("public static boolean shouldSuppressRecordingRound(", 1)[1].split("\n    }", 1)[0]

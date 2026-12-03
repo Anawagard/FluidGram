@@ -12,6 +12,7 @@ FILES = (
     "TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java",
     "TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java",
     "TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java",
+    "TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java",
     "TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java",
     "TMessagesProj/src/main/assets/darkblue.attheme",
     "TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java",
@@ -50,7 +51,7 @@ def verify():
         manifest = (root / "TMessagesProj/config/release/AndroidManifest_standalone.xml").read_text(encoding="utf8")
         labs = (root / "TMessagesProj/src/main/java/org/telegram/ui/FluidLabsActivity.java").read_text(encoding="utf8")
         refresh = (root / "TMessagesProj/src/main/java/org/telegram/ui/FluidRefresh.java").read_text(encoding="utf8")
-        assert "Оформление, приватность и VPN" in settings and "case 27:" in settings
+        assert "Оформление, приватность и уведомления" in settings and "case 27:" in settings
         assert "FluidLabsActivity.class" in settings
         connections = (root / "TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java").read_text(encoding="utf8")
         privacy = (root / "TMessagesProj/src/main/java/org/telegram/tgnet/FluidPrivacy.java").read_text(encoding="utf8")
@@ -97,12 +98,14 @@ def verify():
         assert "CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES" in fps
         assert "0xffDDF7F4" in palette
         assert f"APP_PACKAGE={PACKAGE}" in props
-        assert "APP_VERSION_CODE=7249" in props
-        vpn = (root / "TMessagesProj/src/main/java/org/telegram/ui/FluidVpnProfile.java").read_text(encoding="utf8")
-        assert "MAX_CONFIG_BYTES = 64 * 1024" in vpn
-        assert "ipv4Default && ipv6Default" in vpn
-        assert "Это НЕ проверка подключения" in labs
-        assert "FluidVpnTunnel.importProfile(input, getPackageName())" in labs
+        assert "APP_VERSION_CODE=7250" in props
+        assert "GoBackend" not in manifest and "com.wireguard" not in manifest
+        assert "FluidVpn" not in labs and "FluidVless" not in labs
+        dialogs = (root / "TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java").read_text(encoding="utf8")
+        assert "menu.addItem(FluidNewsActivity.CHATS_MENU_ID" in dialogs
+        assert "new FluidNewsActivity(getCurrentAccount())" in dialogs and "new FluidNewsActivity(getCurrentAccount())" in settings
+        news = (root / "TMessagesProj/src/main/java/org/telegram/ui/FluidNewsActivity.java").read_text(encoding="utf8")
+        assert "TL_messages_getHistory" in news and "RequestFlagDoNotWaitFloodWait" in news
         assert "FluidGram (unofficial)" in (root / "TMessagesProj/src/main/res/values/strings.xml").read_text(encoding="utf8")
         print("OK: applied to pinned source; no APK compiled, no private credentials")
 

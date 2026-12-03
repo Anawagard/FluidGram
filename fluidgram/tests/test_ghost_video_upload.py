@@ -46,8 +46,8 @@ class VideoUploadGhostTests(unittest.TestCase):
         self.assertIn('"ghost_hide_video_upload_indicator", false', self.labs)
         self.assertIn('"ghost_hide_photo_upload_indicator", false', self.labs)
         self.assertIn('"ghost_hide_recording_video", false', self.labs)
-        self.assertIn("Сами файлы и сообщения продолжают отправляться", self.labs)
-        self.assertIn("клиентов Telegram", self.labs)
+        self.assertIn("Отправка сообщений и файлов продолжает работать", self.labs)
+        self.assertIn("действия на других устройствах не скрываются", self.labs)
 
 
 if __name__ == "__main__":

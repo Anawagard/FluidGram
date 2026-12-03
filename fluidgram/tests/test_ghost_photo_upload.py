@@ -40,8 +40,8 @@ class PhotoUploadGhostTests(unittest.TestCase):
         self.assertIn('"ghost_hide_typing", false', self.labs)
         self.assertIn('"ghost_hide_recording_audio", false', self.labs)
         self.assertIn('"ghost_hide_recording_video", false', self.labs)
-        self.assertIn("не саму загрузку, отправку", self.labs)
-        self.assertIn("других клиентов Telegram", self.labs)
+        self.assertIn("Отправка сообщений и файлов продолжает работать", self.labs)
+        self.assertIn("действия на других устройствах не скрываются", self.labs)
 
 
 if __name__ == "__main__":

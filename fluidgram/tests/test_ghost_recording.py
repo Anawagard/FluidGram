@@ -25,7 +25,7 @@ def test_recording_and_typing_have_independent_controls():
     assert 'getBoolean(key, false)' in privacy
     assert '"ghost_hide_recording_audio", false' in labs
     assert 'Не показывать «записывает голосовое…»' in labs
-    assert 'не скрывает видеозапись, онлайн, прочтение' in labs
+    assert 'Онлайн, прочтение, секретные чаты и действия на других устройствах не скрываются' in labs
 
 
 def test_recording_filter_runs_before_native_request():

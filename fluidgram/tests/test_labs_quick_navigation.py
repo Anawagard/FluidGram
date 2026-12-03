@@ -13,7 +13,7 @@ class LabsSettingsNavigationTests(unittest.TestCase):
         self.assertEqual(order, re.findall(r'\bsection\(([A-Z_]+)\);', LABS))
         self.assertEqual(len(order), len(set(order)))
         self.assertIn("PRIVACY", order)
-        self.assertIn("WIREGUARD", order)
+        self.assertNotIn("WIREGUARD", order)
         self.assertIn("APPEARANCE", order)
 
     def test_toolbar_opens_accessible_section_picker_and_back_finishes(self):
@@ -28,7 +28,7 @@ class LabsSettingsNavigationTests(unittest.TestCase):
     def test_accessible_one_shot_jump(self):
         for token in (
             "sectionAnchors.clear();",
-            "sectionAnchors.put(title, t);",
+            "sectionAnchors.put(title, group);",
             "if (current != labsScroll || anchor.getParent() != root) return;",
             "int targetY = Math.max(0, anchor.getTop() - dp(12));",
             "current.smoothScrollTo(0, targetY);",

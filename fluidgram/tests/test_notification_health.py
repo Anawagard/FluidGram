@@ -36,11 +36,9 @@ class NotificationHealthTests(unittest.TestCase):
         self.assertIn("isIgnoringBatteryOptimizations(getPackageName())", report)
         self.assertIn("power.isPowerSaveMode()", report)
 
-    def test_split_tunnel_fcm_limitation_is_explained(self):
-        self.assertIn("FluidVpnTunnel.isConnected()", LABS)
-        self.assertIn("Google Play Services вне VPN FluidGram", LABS)
-        self.assertIn("сравните доставку с системным VPN", LABS)
-        self.assertIn("без доступного прокси/VPN", LABS)
+    def test_uses_system_vpn_and_stock_proxy_not_bundled_tunnel(self):
+        self.assertNotIn("FluidVpnTunnel", LABS)
+        self.assertIn("системный VPN или прокси Telegram", LABS)
         self.assertNotIn("addDisallowedApplication", LABS)
 
     def test_no_push_suppression_or_background_polling(self):

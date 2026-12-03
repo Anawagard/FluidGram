@@ -17,6 +17,7 @@ import android.view.Display;
 import android.widget.ScrollView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.view.HapticFeedbackConstants;
@@ -39,12 +40,6 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
     private final java.util.Map<String, View> sectionAnchors = new java.util.HashMap<>();
     private FluidGlass.Backdrop glassBackdrop;
     private SharedPreferences preferences;
-    private static final int VPN_IMPORT_REQUEST = 17011;
-    private static final int VPN_PERMISSION_REQUEST = 17012;
-    // Imported profile exists in RAM only; never saved in preferences or a Bundle.
-    private com.wireguard.config.Config pendingVpnConfig;
-    private String vpnImportSummary = "Профиль ещё не проверен";
-    private String vlessSummary = "VLESS пока не подключается: движок не установлен";
     // Cached only while visible; shared with FluidRefresh's single power receiver.
     private int cachedBatteryPercent = -1;
     private static final int SECTION_MENU = 1;
@@ -54,11 +49,9 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
     private static final String NOTIFICATIONS = "Уведомления";
     private static final String BATTERY = "Энергосбережение";
     private static final String ENERGY = "Измерение заряда";
-    private static final String VLESS = "VLESS";
-    private static final String WIREGUARD = "WireGuard";
     private static final String DIAGNOSTICS = "Диагностика экрана";
     private static final String[] SECTIONS = {
-        APPEARANCE, DISPLAY, PRIVACY, NOTIFICATIONS, BATTERY, ENERGY, VLESS, WIREGUARD, DIAGNOSTICS
+        APPEARANCE, DISPLAY, PRIVACY, NOTIFICATIONS, BATTERY, ENERGY, DIAGNOSTICS
     };
     private static final String[] GHOST_INDICATOR_KEYS = {
         "ghost_hide_typing", "ghost_hide_recording_audio",
@@ -109,104 +102,6 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
         FluidRefresh.pause(this);
         super.onPause();
     }
-    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == VPN_PERMISSION_REQUEST) {
-            if (resultCode == RESULT_OK) connectApprovedVpn();
-            else Toast.makeText(this, "Разрешение Android на VPN не предоставлено", Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (requestCode != VPN_IMPORT_REQUEST || resultCode != RESULT_OK
-                || data == null || data.getData() == null) return;
-        // User-selected URI is read once. No persistable permission or secret storage.
-        try (java.io.InputStream input = getContentResolver().openInputStream(data.getData())) {
-            FluidVpnTunnel.Imported imported = FluidVpnTunnel.importProfile(input, getPackageName());
-            pendingVpnConfig = imported.config;
-            FluidVpnProfile.Info info = imported.info;
-            String coverage = info.fullTunnel ? "IPv4 и IPv6 · оба маршрута /0"
-                    : info.ipv4Default ? "только IPv4 /0 · IPv6 вне полного маршрута"
-                    : info.ipv6Default ? "только IPv6 /0 · IPv4 вне полного маршрута"
-                    : "только выборочные маршруты";
-            vpnImportSummary = "Формат проверен: " + info.peers + " peer · " + coverage
-                    + (info.hasDns ? " · DNS указан" : " · DNS не указан")
-                    + (info.dualStackConfigured ? " · адреса IPv4+IPv6 есть"
-                       : info.fullTunnel ? " · ВНИМАНИЕ: отсутствует адрес одного из IP-семейств"
-                       : " · выборочная маршрутизация")
-                    + ". Это НЕ проверка подключения или защиты от утечек.";
-            Toast.makeText(this, "Профиль проверен. Для подключения нужно согласие Android.", Toast.LENGTH_LONG).show();
-        } catch (FluidVpnProfile.InvalidProfile invalid) {
-            pendingVpnConfig = null;
-            // These messages are fixed parser strings and never contain private keys.
-            vpnImportSummary = "Проверка не пройдена: " + invalid.getMessage();
-        } catch (Exception ignored) {
-            // Never log file contents, paths, provider errors or credentials.
-            pendingVpnConfig = null;
-            vpnImportSummary = "Не удалось прочитать или проверить конфигурацию";
-        }
-        render();
-    }
-
-    private void openVpnFile() {
-        if (FluidVpnTunnel.isConnected() || FluidVpnTunnel.isBusy()
-                || FluidVpnTunnel.requiresCleanup()) {
-            Toast.makeText(this, "Сначала отключите текущий VPN", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType("*/*");
-        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            startActivityForResult(pick, VPN_IMPORT_REQUEST);
-        } catch (android.content.ActivityNotFoundException ignored) {
-            Toast.makeText(this, "Системный выбор файлов недоступен", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void requestVpnConnect() {
-        if (pendingVpnConfig == null) {
-            Toast.makeText(this, "Сначала импортируйте профиль WireGuard", Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (FluidVpnTunnel.isBusy() || FluidVpnTunnel.isConnected()) return;
-        Intent consent;
-        try {
-            consent = android.net.VpnService.prepare(this);
-        } catch (SecurityException ignored) {
-            Toast.makeText(this, "Android запретил запуск VPN", Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (consent != null) {
-            try {
-                startActivityForResult(consent, VPN_PERMISSION_REQUEST);
-            } catch (android.content.ActivityNotFoundException ignored) {
-                Toast.makeText(this, "Системное разрешение VPN недоступно", Toast.LENGTH_LONG).show();
-            }
-        } else {
-            connectApprovedVpn();
-        }
-    }
-
-    private void connectApprovedVpn() {
-        if (pendingVpnConfig == null) return;
-        if (FluidVpnTunnel.connect(this, pendingVpnConfig, success -> {
-            if (success) pendingVpnConfig = null; // Do not retain duplicate key references.
-            if (!isFinishing() && !isDestroyed()) render();
-            Toast.makeText(getApplicationContext(),
-                    success ? "VPN запущен · только FluidGram" : "Не удалось запустить VPN",
-                    Toast.LENGTH_LONG).show();
-        })) render();
-    }
-
-    private void stopVpn() {
-        if (FluidVpnTunnel.disconnect(success -> {
-            if (!isFinishing() && !isDestroyed()) render();
-            Toast.makeText(getApplicationContext(),
-                    success ? "VPN отключён" : "Не удалось отключить VPN",
-                    Toast.LENGTH_LONG).show();
-        })) render();
-    }
-
     @Override public void onUserInteraction() {
         super.onUserInteraction();
         FluidRefresh.onInteraction(this);
@@ -214,7 +109,6 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
 
     @Override protected void onDestroy() {
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewTheme);
-        pendingVpnConfig = null;
         super.onDestroy();
     }
 
@@ -340,17 +234,7 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
                 }
             }
         }
-        // App-only WireGuard cannot route Google Play Services FCM traffic.
-        // Warn without claiming that delivery is actually broken.
-        if (FluidVpnTunnel.isConnected()) {
-            report.append("Встроенный WireGuard: подключён, только FluidGram.\n");
-            report.append("FCM обрабатывают Google Play Services вне VPN FluidGram. "
-                    + "Если сеть блокирует push, сравните доставку с системным VPN.\n");
-        } else {
-            report.append("Встроенный WireGuard: не подключён.\n");
-            report.append("Если сеть блокирует Telegram, без доступного прокси/VPN "
-                    + "сообщения и уведомления могут не доставляться.\n");
-        }
+        report.append("При сетевых ограничениях проверьте системный VPN или прокси Telegram.\n");
         report.append("\nЭто проверка настроек, НЕ тест доставки push. ")
                 .append("Задержку FCM, соединения Telegram и ограничения автозапуска ColorOS ")
                 .append("Android не раскрывает через эти API. Сравните получение сообщения ")
@@ -362,8 +246,8 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
         // Rebuilding glass surfaces must not throw the user back to the top.
         final ScrollView previousScroll = labsScroll;
         final int previousY = previousScroll == null ? 0 : previousScroll.getScrollY();
-        final int surface = color(Theme.key_windowBackgroundWhite);
         final int page = color(Theme.key_windowBackgroundGray);
+        final int surface = color(Theme.key_actionBarDefault);
         updateSystemBars(surface, page);
         sectionAnchors.clear();
         glassBackdrop = null;
@@ -393,7 +277,7 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
         scroll.setBackgroundColor(page);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(0, 0, 0, dp(16));
+        root.setPadding(dp(12), dp(10), dp(12), dp(16));
         scroll.addView(root);
 
         LinearLayout scene = new LinearLayout(this);
@@ -455,60 +339,23 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
         toggle("Экран без сна", "Не выключать экран, пока FluidGram открыт. Может повышать расход энергии.",
                "keep_screen_on", false);
         section(PRIVACY);
-        toggle("Не показывать «печатает…»",
-               "Опционально блокирует исходящие Telegram messages.setTyping с действием typing "
-               + "до отправки в сеть. Не скрывает прочтение, онлайн, запись, загрузку "
-               + "или действия в секретных чатах. Другие устройства могут показывать статус.",
+        toggle("Не показывать «печатает…»", "Скрыть индикатор: набор текста.",
                "ghost_hide_typing", false);
-        toggle("Не показывать «записывает голосовое…»",
-               "Блокирует только исходящий индикатор записи аудио через messages.setTyping "
-               + "с действием recordAudio. Не блокирует загрузку или отправку голосового, "
-               + "не скрывает видеозапись, онлайн, прочтение и действия других клиентов. "
-               + "Работу проверьте с другим аккаунтом.",
+        toggle("Не показывать «записывает голосовое…»", "Скрыть индикатор: запись голосового.",
                "ghost_hide_recording_audio", false);
-        toggle("Не показывать «загружает аудио…»",
-               "Отдельно скрывает только исходящий индикатор загрузки аудио "
-               + "(messages.setTyping: uploadAudio). Сам файл и сообщение "
-               + "продолжают отправляться. Не скрывает статус онлайн, прочтение, "
-               + "секретные чаты и активность других устройств. Проверьте с другим аккаунтом.",
+        toggle("Не показывать «загружает аудио…»", "Скрыть индикатор: загрузка аудио.",
                "ghost_hide_audio_upload_indicator", false);
-        toggle("Не показывать «записывает видео…»",
-               "Блокирует только исходящий индикатор записи обычного видео "
-               + "(messages.setTyping: recordVideo). Не блокирует "
-               + "отправку видео, загрузки, звонки, прочтение или статус онлайн. "
-               + "Другие клиенты Telegram продолжат передавать свои индикаторы. "
-               + "Проверьте работу с другим аккаунтом.",
+        toggle("Не показывать «записывает видео…»", "Скрыть индикатор: запись обычного видео.",
                "ghost_hide_recording_video", false);
-        toggle("Не показывать «записывает видеокружок…»",
-               "Отдельно блокирует только исходящий индикатор записи видеокружка "
-               + "(messages.setTyping: recordRound). Не блокирует запись, загрузку "
-               + "или отправку кружков, уведомления и сообщения. Не скрывает "
-               + "онлайн, прочтение и активность других устройств.",
+        toggle("Не показывать «записывает видеокружок…»", "Скрыть индикатор: запись видеокружка.",
                "ghost_hide_recording_round", false);
-        toggle("Не показывать «отправляет фото…»",
-               "Блокирует только исходящий индикатор загрузки фотографии "
-               + "(messages.setTyping: uploadPhoto), но не саму загрузку, отправку "
-               + "или получение фото. Не скрывает онлайн, прочтение и действия "
-               + "других клиентов Telegram. Проверьте с другим аккаунтом.",
+        toggle("Не показывать «отправляет фото…»", "Скрыть индикатор: загрузка фото.",
                "ghost_hide_photo_upload_indicator", false);
-        toggle("Не показывать «отправляет видео…»",
-               "По отдельному согласию блокирует только исходящие индикаторы "
-               + "загрузки видео и видеокружков (messages.setTyping: uploadVideo / "
-               + "uploadRound). Сами файлы и сообщения продолжают отправляться. "
-               + "Не скрывает статус онлайн, прочтение или активность других "
-               + "клиентов Telegram. Проверьте с другим аккаунтом.",
+        toggle("Не показывать «отправляет видео…»", "Скрыть индикатор: загрузка видео и видеокружков.",
                "ghost_hide_video_upload_indicator", false);
-        toggle("Не показывать «отправляет файл…»",
-               "Отдельно блокирует только исходящий индикатор загрузки документа "
-               + "(messages.setTyping: uploadDocument). Передача файлов и сообщений "
-               + "не блокируется. Статус онлайн, прочтение, секретные чаты и "
-               + "активность других устройств не скрываются. Проверьте с другим аккаунтом.",
+        toggle("Не показывать «отправляет файл…»", "Скрыть индикатор: загрузка документов.",
                "ghost_hide_document_upload_indicator", false);
-        toggle("Не показывать «выбирает стикер…»",
-               "Отдельно блокирует только исходящий индикатор выбора стикера "
-               + "(messages.setTyping: chooseSticker). Сами стикеры и сообщения "
-               + "отправляются как обычно. Не скрывает онлайн, прочтение, действия "
-               + "других устройств и секретных чатов. Проверьте с другим аккаунтом.",
+        toggle("Не показывать «выбирает стикер…»", "Скрыть индикатор: выбор стикера.",
                "ghost_hide_choosing_sticker", false);
         card("Сброс индикаторов Ghost", "Вернуть стандартное поведение Telegram",
             "Отключает только девять отдельных ограничений исходящих индикаторов "
@@ -527,6 +374,10 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
                         render();
                     })
                     .setNegativeButton("Отмена", null).show());
+        TextView privacyNote = text("Меняются только исходящие индикаторы действий. Отправка сообщений и файлов продолжает работать. Онлайн, прочтение, секретные чаты и действия на других устройствах не скрываются.",
+                13, color(Theme.key_windowBackgroundWhiteGrayText2), false);
+        privacyNote.setPaddingRelative(dp(18), 0, dp(18), dp(12));
+        root.addView(privacyNote);
         section(NOTIFICATIONS);
         android.app.NotificationManager notificationManager =
                 (android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -620,62 +471,6 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
                 FluidEnergy.reset(this);
                 Toast.makeText(this, "Новая точка отсчёта сохранена", Toast.LENGTH_SHORT).show();
             });
-        section(VLESS);
-        card("Проверить VLESS-ссылку", vlessSummary,
-            "Проверка формата vless://, UUID, TLS/REALITY и транспорта. " +
-            "Подключение и импорт ключей пока НЕ реализованы; ссылка не сохраняется.",
-            () -> {
-                final android.widget.EditText field = new android.widget.EditText(this);
-                field.setSingleLine(true);
-                field.setHint("vless://UUID@server:443?security=reality...");
-                field.setTextColor(color(Theme.key_dialogTextBlack));
-                field.setHintTextColor(color(Theme.key_dialogTextHint));
-                field.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                        color(Theme.key_dialogInputField)));
-                LinearLayout input = new LinearLayout(this);
-                input.setPaddingRelative(dp(24), dp(4), dp(24), dp(4));
-                input.addView(field, new LinearLayout.LayoutParams(-1, -2));
-                new AlertDialog.Builder(this).setTitle("Проверка VLESS")
-                    .setView(input)
-                    .setPositiveButton("Проверить", (dialog, which) -> {
-                        try {
-                            FluidVlessProfile.Info info = FluidVlessProfile.inspect(field.getText().toString().trim());
-                            vlessSummary = "Формат: " + info.transport + " / " + info.security +
-                                    ". Подключение недоступно до интеграции движка.";
-                        } catch (IllegalArgumentException error) {
-                            vlessSummary = error.getMessage();
-                        } finally {
-                            field.getText().clear();
-                        }
-                        render();
-                    }).setNegativeButton("Отмена", null).show();
-            });
-        section(WIREGUARD);
-        card("Состояние VPN", FluidVpnTunnel.statusLabel(),
-            "Встроенный WireGuard (официальный движок). Только трафик FluidGram; другие приложения не маршрутизируются. "
-            + "Состояние туннеля не доказывает доступность сервера или отсутствие утечек.", null);
-        card("Импорт WireGuard .conf", vpnImportSummary,
-            "Один пользовательский профиль, до 64 КиБ. Ключи хранятся только в оперативной памяти до отключения. "
-            + "Никаких встроенных серверов, фоновых проверок или сохранения конфигураций.",
-            this::openVpnFile);
-        card("Подключить VPN", pendingVpnConfig != null ? "Профиль загружен · требуется согласие Android"
-                : "Импортируйте профиль для подключения",
-            "Android запросит системное разрешение на VPN. Для работы нужен ваш действующий WireGuard-сервер. "
-            + "Подключение выполняется по запросу, без автозапуска.",
-            this::requestVpnConnect);
-        card("Отключить VPN", "Остановить активный туннель",
-            "При отключении VPN-трафик FluidGram возвращается в обычную сеть. "
-            + "Системная блокировка без VPN может затронуть другие приложения в режиме «только FluidGram».",
-            this::stopVpn);
-        card("VPN-настройки Android", "Открыть системные настройки",
-            "Для управления уже установленными VPN-приложениями на телефоне.",
-            () -> {
-                try {
-                    startActivity(new Intent(android.provider.Settings.ACTION_VPN_SETTINGS));
-                } catch (android.content.ActivityNotFoundException ignored) {
-                    Toast.makeText(this, "Настройки VPN недоступны", Toast.LENGTH_LONG).show();
-                }
-            });
         section(DIAGNOSTICS);
         card("Снимок LTPO через 3 и 6 секунд", "Сохранённое измерение без касаний",
             "Снимок относится к прежнему экспериментальному режиму. Для проверки ColorOS Auto используйте системный счётчик. "
@@ -749,16 +544,17 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
         TextView t = text(title, 14, color(Theme.key_windowBackgroundWhiteBlueHeader), true);
         t.setPaddingRelative(dp(20), dp(15), dp(20), dp(9));
         if (android.os.Build.VERSION.SDK_INT >= 28) t.setAccessibilityHeading(true);
-        root.addView(t);
-        sectionAnchors.put(title, t);
         group = new LinearLayout(this);
         group.setOrientation(LinearLayout.VERTICAL);
-        group.setBackgroundColor(color(Theme.key_windowBackgroundWhite));
-        root.addView(group, spacingBelow(6));
+        group.setBackground(Theme.createRoundRectDrawable(dp(16), color(Theme.key_windowBackgroundWhite)));
+        group.setClipToOutline(true);
+        root.addView(group, spacingBelow(12));
+        sectionAnchors.put(title, group);
+        group.addView(t);
     }
 
     private void addSettingsRow(View row) {
-        if (group.getChildCount() != 0) {
+        if (group.getChildCount() > 1) {
             View divider = new View(this);
             divider.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             divider.setBackgroundColor(color(Theme.key_divider));
@@ -772,7 +568,7 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
     private void styleRow(LinearLayout row, boolean clickable) {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(52));
+        row.setMinimumHeight(dp(55));
         row.setPaddingRelative(dp(20), dp(11), dp(20), dp(11));
         if (clickable) {
             row.setBackground(Theme.createSelectorDrawable(color(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL));
@@ -789,13 +585,26 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
             labels.addView(text(value, 14, color(Theme.key_windowBackgroundWhiteBlueText), false),
                     spacingBelow(4));
         }
-        labels.addView(text(details, 13, color(Theme.key_windowBackgroundWhiteGrayText2), false));
+        labels.addView(text(details, 14, color(Theme.key_windowBackgroundWhiteGrayText2), false));
         return labels;
     }
 
     private void card(String heading, String value, String description, Runnable click) {
         LinearLayout row = new LinearLayout(this);
         styleRow(row, click != null);
+        if (click != null) {
+            int icon = group == sectionAnchors.get(NOTIFICATIONS) ? R.drawable.settings_sounds
+                    : group == sectionAnchors.get(ENERGY) ? R.drawable.settings_power : 0;
+            if (icon != 0) {
+                ImageView glyph = new ImageView(this);
+                glyph.setImageResource(icon);
+                glyph.setColorFilter(color(Theme.key_windowBackgroundWhiteGrayIcon));
+                glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                LinearLayout.LayoutParams glyphParams = new LinearLayout.LayoutParams(dp(22), dp(22));
+                glyphParams.setMarginEnd(dp(16));
+                row.addView(glyph, glyphParams);
+            }
+        }
         LinearLayout labels = rowLabels(heading, value, description);
         row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         if (click != null) {

@@ -43,8 +43,8 @@ class DocumentUploadGhostTests(unittest.TestCase):
         self.assertIn('toggle("Не показывать «отправляет файл…»"', self.labs)
         self.assertIn('"ghost_hide_document_upload_indicator", false', self.labs)
         self.assertIn('"ghost_hide_video_upload_indicator", false', self.labs)
-        self.assertIn("Передача файлов и сообщений", self.labs)
-        self.assertIn("Статус онлайн, прочтение", self.labs)
+        self.assertIn("Отправка сообщений и файлов продолжает работать", self.labs)
+        self.assertIn("действия на других устройствах не скрываются", self.labs)
 
 
 if __name__ == "__main__":

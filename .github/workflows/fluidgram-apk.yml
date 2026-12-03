@@ -1,7 +1,7 @@
 name: FluidGram Android APK (OnePlus 15)
 on:
   push:
-    branches: [main, fluidgram/telegram-settings-ui]
+    branches: [main, fluidgram/settings-news]
     paths:
       - 'fluidgram/**'
       - '.github/workflows/fluidgram-apk.yml'
@@ -100,6 +100,14 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon :TMessagesProj_AppStandalone:assembleAfatStandalone
+      - name: Verify APK signature and package
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          APK: Telegram/TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/app.apk
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          metadata=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK")
+          grep -F "package: name='dev.fluidgram.oneplus15.web' versionCode='72509'" <<< "$metadata"
       - name: Record and verify APK SHA-256
         if: steps.gate.outputs.enabled == 'true'
         run: |
@@ -110,7 +118,7 @@ jobs:
         if: steps.gate.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: FluidGram-OnePlus15-Settings-UI
+          name: FluidGram-OnePlus15-Settings-News
           path: |
             Telegram/TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/*.apk
             FluidGram-APK-SHA256.txt

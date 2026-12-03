@@ -314,7 +314,7 @@ def apply(root, api_id, api_hash):
     props = root / "gradle.properties"
     def patch_properties(s):
         s = replace_exact(s, "APP_PACKAGE=org.telegram.messenger", "APP_PACKAGE=" + PACKAGE, props)
-        return replace_exact(s, "APP_VERSION_CODE=7237", "APP_VERSION_CODE=7249", props)
+        return replace_exact(s, "APP_VERSION_CODE=7237", "APP_VERSION_CODE=7250", props)
     rewrite(props, patch_properties)
 
     buildvars = root / "TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java"
@@ -443,7 +443,7 @@ def apply(root, api_id, api_hash):
 
 
     labs_dir = Path(__file__).resolve().parents[1] / "android"
-    for name in ("FluidRefresh.java", "FluidOplusRate.java", "FluidLabsActivity.java", "FluidGlass.java", "FluidEnergy.java", "FluidVpnProfile.java", "FluidVpnTunnel.java", "FluidVlessProfile.java"):
+    for name in ("FluidRefresh.java", "FluidOplusRate.java", "FluidLabsActivity.java", "FluidGlass.java", "FluidEnergy.java", "FluidNewsActivity.java"):
         original = labs_dir / name
         if not original.is_file():
             raise RuntimeError(f"FluidGram Labs source missing: {original}")
@@ -459,10 +459,15 @@ def apply(root, api_id, api_hash):
             raise RuntimeError("Settings menu anchor changed")
         line = """        items.add(SettingCell.Factory.of(27, 0xFF4DDFCE, 0xFF176487,
                 R.drawable.settings_chat, "FluidGram",
-                "Оформление, приватность и VPN"));
+                "Оформление, приватность и уведомления"));
+        items.add(SettingCell.Factory.of(71_025, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom,
+                R.drawable.settings_data, "Новости", "Публикации из твоих каналов"));
 """
         src = src.replace(needle, line + needle, 1)
-        click = """            case 27:
+        click = """            case 71_025:
+                presentFragment(new FluidNewsActivity(getCurrentAccount()));
+                break;
+            case 27:
                 if (getParentActivity() != null) {
                     getParentActivity().startActivity(new Intent(getParentActivity(), FluidLabsActivity.class));
                 }
@@ -470,6 +475,23 @@ def apply(root, api_id, api_hash):
 """
         return replace_exact(src, "            case 11:", click + "            case 11:", settings)
     rewrite(settings, patch_settings)
+
+    dialogs = root / "TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java"
+    def patch_dialogs(src):
+        anchor = "        menu.setTranslationX(-dp(5));"
+        addition = """
+        if (hasMainTabs && folderId == 0 && !onlySelect && communityId == 0) {
+            menu.addItem(FluidNewsActivity.CHATS_MENU_ID, R.drawable.msg_channel)
+                    .setContentDescription("Новости");
+        }"""
+        src = replace_exact(src, anchor, anchor + addition, dialogs)
+        anchor = "            public void onItemClick(int id) {"
+        return replace_exact(src, anchor, anchor + """
+                if (id == FluidNewsActivity.CHATS_MENU_ID) {
+                    presentFragment(new FluidNewsActivity(getCurrentAccount()));
+                    return;
+                }""", dialogs)
+    rewrite(dialogs, patch_dialogs)
 
     launcher = root / "TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java"
     def patch_launcher(src):
@@ -543,14 +565,7 @@ def apply(root, api_id, api_hash):
         <activity android:name="org.telegram.ui.FluidLabsActivity"
                   android:exported="false"
                   android:theme="@style/Theme.TMessages.Start"
-                  android:label="FluidGram Labs" />
-        <service android:name="com.wireguard.android.backend.GoBackend$VpnService"
-                 android:permission="android.permission.BIND_VPN_SERVICE"
-                 android:exported="false">
-            <intent-filter>
-                <action android:name="android.net.VpnService" />
-            </intent-filter>
-        </service>''', manifest))
+                  android:label="FluidGram Labs" />''', manifest))
 
     # Firebase Google Services must run on the application module only.
     # Its Android library module retains the upstream namespace, not our app ID.
@@ -559,11 +574,6 @@ def apply(root, api_id, api_hash):
         s = replace_exact(s, "apply plugin: 'com.google.gms.google-services'",
             "// FluidGram: google-services plugin is applied by AppStandalone only",
             library_gradle)
-        s = replace_exact(s, "    implementation 'androidx.core:core:1.16.0'",
-            "    implementation 'androidx.core:core:1.16.0'\n"
-            "    implementation 'com.wireguard.android:tunnel:1.0.20260102'",
-            library_gradle)
-        # Official WireGuard 2026 AAR requires Android API 24 minimum.
         return replace_exact(s, "minSdkVersion 23", "minSdkVersion 24", library_gradle)
     rewrite(library_gradle, patch_library_gradle)
     app_gradle = root / "TMessagesProj_AppStandalone/build.gradle"
@@ -595,7 +605,7 @@ def apply(root, api_id, api_hash):
                                 '<item name="android:windowBackground">#0B1524</item>', styles)
         return head + start_tag + section + "</style>" + tail
     rewrite(styles, patch_styles)
-    print("FluidGram v1.6 WireGuard opt-in VPN and glass power guard applied. Install package: " + PACKAGE + ".web")
+    print("FluidGram settings and local news feed applied. Install package: " + PACKAGE + ".web")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

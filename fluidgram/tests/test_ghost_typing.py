@@ -28,4 +28,4 @@ def test_outgoing_rpc_intercept_before_serialization():
 def test_user_can_disable_and_understands_limits():
     assert 'toggle("Не показывать «печатает…»"' in labs
     assert '"ghost_hide_typing", false' in labs
-    assert 'Не скрывает прочтение, онлайн, запись, загрузку' in labs
+    assert 'Онлайн, прочтение, секретные чаты и действия на других устройствах не скрываются' in labs

@@ -2,7 +2,7 @@ package org.telegram.ui;
 
 import android.app.AlertDialog;
 import android.content.Context;
-import android.content.ContextThemeWrapper;
+import android.view.ContextThemeWrapper;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.View;

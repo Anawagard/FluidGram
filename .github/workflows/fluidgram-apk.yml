@@ -1,7 +1,7 @@
 name: FluidGram Android APK (OnePlus 15)
 on:
   push:
-    branches: [main, fluidgram/settings-news]
+    branches: [main, fluidgram/settings-news, fluidgram/settings-news-for-you]
     paths:
       - 'fluidgram/**'
       - '.github/workflows/fluidgram-apk.yml'
@@ -107,7 +107,7 @@ jobs:
         run: |
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           metadata=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK")
-          grep -F "package: name='dev.fluidgram.oneplus15.web' versionCode='72509'" <<< "$metadata"
+          grep -F "package: name='dev.fluidgram.oneplus15.web' versionCode='72519'" <<< "$metadata"
       - name: Record and verify APK SHA-256
         if: steps.gate.outputs.enabled == 'true'
         run: |

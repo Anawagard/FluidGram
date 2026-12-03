@@ -15,19 +15,34 @@ class NewsAndSettings(unittest.TestCase):
                        "setCurrentAccount(account)", "checkCanOpenChat(args, this)",
                        "TL_messageMediaPaidMedia", "message.noforwards"):
             self.assertIn(marker, NEWS)
-        for marker in ("searchPosts", "getChannelRecommendations", "readHistory",
+        for marker in ("searchPosts", "readHistory",
                        "sendMessage", "getMessagesViews", "uploadFile", "allow_paid_stars",
                        "registerReceiver", "postDelayed", "UserConfig.selectedAccount"):
             self.assertNotIn(marker, NEWS)
 
     def test_requests_are_limited_and_cancelled(self):
-        for marker in ("CHANNEL_LIMIT = 12", "POSTS_PER_CHANNEL = 10", "request.limit = POSTS_PER_CHANNEL",
+        for marker in ("CHANNEL_LIMIT = 12", "POSTS_PER_CHANNEL = 10", "request.limit = feed.recommended ? RECOMMENDED_POST_LIMIT : POSTS_PER_CHANNEL",
                        "getConnectionsManager().cancelRequest(requestId, true)",
-                       "activeGeneration != generation", "bindRequestToGuid(requestId, classGuid)",
+                       "activeGeneration == generation", "bindRequestToGuid(requestId, classGuid)",
                        "RequestFlagDoNotWaitFloodWait", "loadedKeys.add(",
-                       "posts.sort(Comparator.comparingInt"):
+                       "feed.posts.sort(Comparator.comparingInt"):
             self.assertIn(marker, NEWS)
         self.assertIn("if (hasMainTabs && folderId == 0 && !onlySelect && communityId == 0)", OVERLAY)
+
+    def test_recommendations_only_from_explicit_tab_and_public_sources(self):
+        for marker in ('visible = subscriptionsFeed', 'tab(context, "Для вас", recommendationsFeed)',
+                       'if (feed.recommended) {', 'new TLRPC.TL_channels_getChannelRecommendations()',
+                       'response instanceof TLRPC.messages_Chats', 'if (isRecommended(chat) && unique.add(chat.id))',
+                       'RECOMMENDED_CHANNEL_LIMIT = 8', 'RECOMMENDED_POST_LIMIT = 3',
+                       'chat.left && !chat.kicked && !chat.deactivated && !chat.restricted',
+                       '!TextUtils.isEmpty(ChatObject.getPublicUsername(chat))',
+                       'if (!isActive(feed, activeGeneration)) return;',
+                       'visible == feed && activeGeneration == generation'):
+            self.assertIn(marker, NEWS)
+        self.assertNotIn("TL_channels_joinChannel", NEWS)
+        self.assertNotIn("isPremium(", NEWS)
+        self.assertNotIn("getChannelRecommendations.flags", NEWS)
+        self.assertNotIn("request.channel =", NEWS)
 
     def test_groups_are_rounded_and_vpn_is_gone(self):
         self.assertIn("group.setBackground(Theme.createRoundRectDrawable(dp(16)", LABS)

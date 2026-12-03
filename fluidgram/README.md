@@ -23,9 +23,15 @@ Select up to 12 joined broadcast channels using «Каналы»; by default the
 uses up to 12 recent ones already loaded in your chat list. The feed shows
 up to 10 recent posts per selected channel, newest first, and opens the
 original post on tap. It uses Telegram's ordinary read-only history API;
-no recommendations, Premium emulation, background polling, or automatic
+no Premium emulation, background polling, or automatic
 marking as read from the feed itself. Protected/paid media opens in Telegram
 instead of exposing a preview. Normal Telegram access rules still apply.
+«Для вас» uses the ordinary Telegram similar-channel recommendations for this
+account and shows recent posts from up to eight suggested, public channels
+that the user has not already joined (up to three posts per channel). It
+keeps separate results from «Подписки» and requests recommendations only
+when opened or refreshed. It does not imitate Premium's recommendations,
+join channels or request the extra results that Telegram reserves for Premium.
 VLESS and the experimental built-in WireGuard tunnel are removed; Telegram's
 standard proxy settings and system VPN remain independent.
 
@@ -33,4 +39,4 @@ standard proxy settings and system VPN remain independent.
 
 GitHub Actions runs unit/regression checks and the pinned-upstream overlay check, then builds a signed APK when the required private build secrets are present. Artifact: `FluidGram-OnePlus15-Settings-News`, containing APK and `FluidGram-APK-SHA256.txt`. A passing source test is not proof of device-specific refresh rate or measured power reduction.
 
-The package is `dev.fluidgram.oneplus15.web`; base versionCode `7250`; minSdk 24. GPL-2.0-or-later, based on official Telegram sources.
+The package is `dev.fluidgram.oneplus15.web`; base versionCode `7251`; minSdk 24. GPL-2.0-or-later, based on official Telegram sources.

@@ -98,7 +98,7 @@ def verify():
         assert "CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES" in fps
         assert "0xffDDF7F4" in palette
         assert f"APP_PACKAGE={PACKAGE}" in props
-        assert "APP_VERSION_CODE=7250" in props
+        assert "APP_VERSION_CODE=7251" in props
         assert "GoBackend" not in manifest and "com.wireguard" not in manifest
         assert "FluidVpn" not in labs and "FluidVless" not in labs
         dialogs = (root / "TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java").read_text(encoding="utf8")
@@ -106,6 +106,7 @@ def verify():
         assert "new FluidNewsActivity(getCurrentAccount())" in dialogs and "new FluidNewsActivity(getCurrentAccount())" in settings
         news = (root / "TMessagesProj/src/main/java/org/telegram/ui/FluidNewsActivity.java").read_text(encoding="utf8")
         assert "TL_messages_getHistory" in news and "RequestFlagDoNotWaitFloodWait" in news
+        assert "TL_channels_getChannelRecommendations" in news and "ChatObject.getPublicUsername" in news
         assert "FluidGram (unofficial)" in (root / "TMessagesProj/src/main/res/values/strings.xml").read_text(encoding="utf8")
         print("OK: applied to pinned source; no APK compiled, no private credentials")
 

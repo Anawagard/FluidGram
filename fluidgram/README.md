@@ -1,6 +1,6 @@
 # FluidGram — Telegram-style settings and channel feed
 
-Unofficial Telegram Android build for OnePlus 15 / ColorOS 17. Overlay is applied to pinned upstream Telegram at `3de37c8cfb039452be7398909461da6288babf15`.
+Unofficial Telegram Android build for OnePlus 15 / ColorOS 17. Overlay is applied to pinned Telegram Android 13.4.4 (upstream build 7407) at `7606ec2c479e52973bb7f6bee76ce30dfa925370`.
 
 ## What is implemented
 
@@ -13,7 +13,7 @@ Unofficial Telegram Android build for OnePlus 15 / ColorOS 17. Overlay is applie
 - **Refresh hints:** ColorOS automatic, high-refresh request, highest advertised compatible mode, smart low-battery fallback, and scroll-only adaptive. Android and ColorOS decide the actual physical refresh. Neither 1 Hz nor 165 Hz is guaranteed.
 - **Power guard:** scroll hints coalesced to at most ten updates/second, released when idle or when the activity is paused. Display HUD is event-driven, not a per-frame FPS monitor.
 - **Energy Lab (v1.0):** battery charge counter snapshots in microamp-hours, foreground duration, and instantaneous current if the device exposes these sensors. Sampling occurs only on foreground lifecycle transitions and user-requested reports; no polling, wake locks, or background service. Reports can be copied and the comparison baseline reset. **Battery counters measure the whole device, not isolated FluidGram consumption.** Compare under similar conditions and never infer battery savings from a single reading.
-- **Camera:** round-video 60/LIGHT toggle (subject to camera support), camera flip safeguards, optional haptics.
+- **Camera:** round-video 30/60 FPS setting in FluidGram settings (subject to camera support), camera flip safeguards, optional haptics.
 - **Privacy:** diagnostic clipboard reports contain device display/power readings, not chats, API keys or VPN secrets.
 
 ## News feed
@@ -37,6 +37,6 @@ standard proxy settings and system VPN remain independent.
 
 ## Build and verification
 
-GitHub Actions runs unit/regression checks and the pinned-upstream overlay check, then builds a signed APK when the required private build secrets are present. Artifact: `FluidGram-OnePlus15-Settings-News`, containing APK and `FluidGram-APK-SHA256.txt`. A passing source test is not proof of device-specific refresh rate or measured power reduction.
+GitHub Actions runs unit/regression checks and the pinned-upstream overlay check, then builds a signed APK when the required private build secrets are present. Artifact: `FluidGram-OnePlus15-Telegram-13.4.4`, containing APK and `FluidGram-APK-SHA256.txt`. A passing source test is not proof of device-specific refresh rate or measured power reduction.
 
-The package is `dev.fluidgram.oneplus15.web`; base versionCode `7251`; minSdk 24. GPL-2.0-or-later, based on official Telegram sources.
+The package is `dev.fluidgram.oneplus15.web`; base versionCode `7408` (standalone APK `74089`); minSdk 24. GPL-2.0-or-later, based on official Telegram sources.

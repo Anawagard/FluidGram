@@ -310,6 +310,9 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
                + "Это прозрачность без оптического преломления и без размытия фона. "
                + "Для применения полностью закройте и снова откройте FluidGram.",
                "experimental_glass_bubbles", false);
+        toggle("Видеокружки · 60 кадров/с",
+               "Запрашивает 60 FPS для следующей записи. Выключите для 30 FPS. Частота зависит от камеры и кодека.",
+               "camera_round_smooth", preferSmoothRoundVideo(this));
         toggle("Тактильное переключение", "Короткий виброотклик при смене камеры видеокружка.",
                "camera_haptic", true);
         addGlassPreview();
@@ -623,6 +626,12 @@ public final class FluidLabsActivity extends Activity implements NotificationCen
             });
         }
         addSettingsRow(row);
+    }
+
+    public static boolean preferSmoothRoundVideo(Context context) {
+        boolean previousMode = context.getSharedPreferences("fluidgram_round_camera", Context.MODE_PRIVATE)
+                .getBoolean("prefer_60", true);
+        return FluidRefresh.prefs(context).getBoolean("camera_round_smooth", previousMode);
     }
 
     private void toggle(String name, String details, String key, boolean initial) {

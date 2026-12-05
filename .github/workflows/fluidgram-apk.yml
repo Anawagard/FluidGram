@@ -1,7 +1,7 @@
 name: FluidGram Android APK (OnePlus 15)
 on:
   push:
-    branches: [main, fluidgram/settings-news, fluidgram/settings-news-for-you]
+    branches: [main, fluidgram/settings-news, fluidgram/settings-news-for-you, fluidgram/telegram-13.4.4]
     paths:
       - 'fluidgram/**'
       - '.github/workflows/fluidgram-apk.yml'
@@ -68,7 +68,8 @@ jobs:
         run: |
           git init Telegram
           git -C Telegram remote add origin https://github.com/DrKLO/Telegram.git
-          git -C Telegram fetch --depth 1 origin 3de37c8cfb039452be7398909461da6288babf15
+          upstream_sha=$(PYTHONPATH=fluidgram/scripts python3 -c 'from apply_fluidgram import UPSTREAM_SHA; print(UPSTREAM_SHA)')
+          git -C Telegram fetch --depth 1 origin "$upstream_sha"
           git -C Telegram checkout --detach FETCH_HEAD
           git -C Telegram submodule update --init --recursive --depth=1
       - name: Patch source and restore private build inputs
@@ -107,7 +108,7 @@ jobs:
         run: |
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           metadata=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK")
-          grep -F "package: name='dev.fluidgram.oneplus15.web' versionCode='72519'" <<< "$metadata"
+          grep -F "package: name='dev.fluidgram.oneplus15.web' versionCode='74089' versionName='13.4.4'" <<< "$metadata"
       - name: Record and verify APK SHA-256
         if: steps.gate.outputs.enabled == 'true'
         run: |
@@ -118,7 +119,7 @@ jobs:
         if: steps.gate.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: FluidGram-OnePlus15-Settings-News
+          name: FluidGram-OnePlus15-Telegram-13.4.4
           path: |
             Telegram/TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/*.apk
             FluidGram-APK-SHA256.txt
